@@ -398,6 +398,8 @@
 
             this.operationalEfficiency = 1.0;
             this.workforceEfficiency = 1.0;
+            this.solarEfficiency = 1.0;
+            this.foodWeatherEfficiency = 1.0;
             this.isBrownout = false;
             this._lastFoodWarn = -100;
             this._lastEnergyWarn = -100;
@@ -438,6 +440,11 @@
         update(dt, buildings, isNight, hazards, game) {
             const { BUILDINGS, COLONY_RESOURCES } = RC.CONFIG;
             const { food, energy, population } = this.main;
+            const wMod = (hazards && hazards.weatherModifiers) || { solarMult: 1, foodMult: 1, energyConsMult: 1 };
+            const solarMult = typeof wMod.solarMult === 'number' ? wMod.solarMult : 1.0;
+            const foodWeatherMult = typeof wMod.foodMult === 'number' ? wMod.foodMult : 1.0;
+            this.solarEfficiency = solarMult;
+            this.foodWeatherEfficiency = foodWeatherMult;
 
             // 1. Aggregate capacities, production, and operational draw from all active buildings
             let foodMax = 0;
@@ -464,7 +471,12 @@
                         ? def.energyNightProd
                         : def.energyProd;
                     const eScale = b.type === 'hub' ? this.colonyConfig.hubEnergyProdScale : 1.0;
-                    energyProd += eBase * lvScale * eScale;
+                    const weatherSolarScale = b.type === 'solar'
+                        ? solarMult
+                        : b.type === 'hub'
+                            ? (0.55 + 0.45 * solarMult)
+                            : 1.0;
+                    energyProd += eBase * lvScale * eScale * weatherSolarScale;
                 }
                 if (def.energyCons) buildingEnergyCons += def.energyCons;
 
@@ -486,7 +498,8 @@
                 : 1.0;
 
             // 3. Calculate Energy consumption (buildings + colonist life support + storm filtration)
-            const stormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
+            const baseStormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
+            const stormFactor = Math.max(baseStormFactor, wMod.energyConsMult || 1.0);
             const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption * this.colonyConfig.energyConsScale;
             const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor * rampFactor;
 
@@ -504,7 +517,7 @@
                 : 1.0;
 
             // 4. Calculate Food production & consumption (Food supports population survival)
-            const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency;
+            const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency * foodWeatherMult;
             const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption * this.colonyConfig.foodConsScale * rampFactor;
 
             food.productionRate = effectiveFoodProd;

@@ -41,6 +41,7 @@
                 'modal-tutorial', 'btn-start-tutorial', 'tutorial-tracker',
                 'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
                 'dual-target-tracker', 'dual-food-text', 'dual-food-bar', 'dual-energy-text', 'dual-energy-bar', 'dual-stability-text',
+                'weather-event-tracker', 'weather-state-badge', 'weather-next-text', 'weather-solar-val', 'weather-food-val', 'weather-vis-val', 'weather-events-text',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
@@ -473,9 +474,10 @@
             }
             const isTimed = currentLevel.mode === 'timed_survival';
             const isDual = currentLevel.mode === 'dual_targets';
+            const isWeather = currentLevel.mode === 'weather_survival';
             if (this.els['hud-timer'] && this.els['hud-timer-label']) {
-                if (isTimed) {
-                    this.els['hud-timer-label'].textContent = '⏱ MISSION';
+                if (isTimed || isWeather) {
+                    this.els['hud-timer-label'].textContent = isWeather ? '⏱ SURVIVE' : '⏱ MISSION';
                     this.els['hud-timer'].textContent = this._formatClock(Math.ceil(this.game.missionTimer));
                 } else if (isDual) {
                     this.els['hud-timer-label'].textContent = '⏱ TIME';
@@ -493,6 +495,10 @@
                     const req = currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
                     this.els['hud-objective'].textContent =
                         `Objective: Maintain Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} until 00:00`;
+                } else if (isWeather) {
+                    const req = currentLevel.minRequirements || { food: 45, energy: 50, population: 6 };
+                    this.els['hud-objective'].textContent =
+                        `Objective: Survive ${hazards.totalWeatherEvents} Events (${hazards.eventsSurvived}/${hazards.totalWeatherEvents}) & Hold Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}`;
                 } else if (isDual) {
                     const t = currentLevel.deliveryTargets || { food: 90, energy: 90 };
                     this.els['hud-objective'].textContent =
@@ -503,25 +509,37 @@
                 }
             }
 
-            // Guided Tutorial Tracker (Level 1) & Dual Target Tracker (Level 2)
+            // Guided Tutorial Tracker (Level 1), Dual Target Tracker (Level 2), & Weather Monitor (Level 3)
             this._updateTutorialTracker(isTimed);
             this._updateDualTracker(isDual, currentLevel, resourceSystem);
+            this._updateWeatherTracker(isWeather, currentLevel, resourceSystem, hazards);
 
             // Persistent Resource Warning Strip
             this._updateWarningStrip(resourceSystem, hubPct, player, currentLevel);
 
             // Day / Night & Wave
             this.els['hud-sector-name'].textContent = `Level ${currentLevel.levelNumber || currentLevel.id}: ${currentLevel.name}`;
-            this.els['hud-cycle-icon'].textContent = this.game.isNight ? '🌙' : '☀';
-            this.els['hud-cycle-label'].textContent = hazards.stormIntensity > 0.3
-                ? 'STORM'
-                : (this.game.isNight ? 'NIGHT' : 'DAY');
+            if (isWeather && hazards.weatherState === 'extreme_weather') {
+                this.els['hud-cycle-icon'].textContent = '⛈';
+                this.els['hud-cycle-label'].textContent = 'EXTREME';
+            } else if (isWeather && hazards.weatherState === 'sandstorm') {
+                this.els['hud-cycle-icon'].textContent = '🌪';
+                this.els['hud-cycle-label'].textContent = 'SANDSTORM';
+            } else {
+                this.els['hud-cycle-icon'].textContent = this.game.isNight ? '🌙' : '☀';
+                this.els['hud-cycle-label'].textContent = hazards.stormIntensity > 0.3
+                    ? 'STORM'
+                    : (this.game.isNight ? 'NIGHT' : 'DAY');
+            }
 
             if (isTimed) {
                 this.els['hud-wave-label'].textContent = 'Peaceful · No Hazards';
                 this.els['btn-call-wave'].classList.add('hidden');
             } else if (isDual) {
                 this.els['hud-wave-label'].textContent = `Dynamic Hazards · Shift ${Math.ceil(hazards.pathShiftTimer)}s`;
+                this.els['btn-call-wave'].classList.add('hidden');
+            } else if (isWeather) {
+                this.els['hud-wave-label'].textContent = `Weather: ${hazards.weatherLabel}`;
                 this.els['btn-call-wave'].classList.add('hidden');
             } else if (hazards.waveState === 'prep') {
                 const waveTotal = hazards.maxWaves === Infinity ? '∞' : hazards.maxWaves;
@@ -596,6 +614,54 @@
             this.els['dual-stability-text'].className = `dual-stability ${stable ? 'ok' : 'warn'}`;
         }
 
+        _updateWeatherTracker(isWeather, currentLevel, resourceSystem, hazards) {
+            const tracker = this.els['weather-event-tracker'];
+            if (!tracker) return;
+            tracker.classList.toggle('hidden', !isWeather);
+            if (!isWeather) return;
+
+            const req = currentLevel.minRequirements || { food: 45, energy: 50, population: 6 };
+            const { food, energy, population } = resourceSystem.main;
+            const mod = hazards.weatherModifiers || { solarMult: 1, foodMult: 1, visibilityDim: 0 };
+
+            const isWarningSoon = hazards.weatherState === 'clear' && hazards.weatherNextEventIn <= 6;
+            const badgeClass = hazards.weatherState === 'extreme_weather'
+                ? 'extreme'
+                : hazards.weatherState === 'sandstorm'
+                    ? 'sandstorm'
+                    : isWarningSoon
+                        ? 'warning'
+                        : 'clear';
+            const badgeText = isWarningSoon ? 'INCOMING' : (hazards.weatherShortLabel || 'CLEAR');
+
+            this.els['weather-state-badge'].className = `weather-badge ${badgeClass}`;
+            this.els['weather-state-badge'].textContent = badgeText;
+
+            if (hazards.weatherState !== 'clear') {
+                this.els['weather-next-text'].textContent =
+                    `${hazards.weatherLabel}: ${Math.ceil(hazards.weatherPhaseRemaining)}s left`;
+            } else if (hazards.weatherNextEventIn !== Infinity) {
+                this.els['weather-next-text'].textContent =
+                    `Prep: ${hazards.weatherNextEventLabel} in ${Math.ceil(hazards.weatherNextEventIn)}s`;
+            } else {
+                this.els['weather-next-text'].textContent =
+                    `All weather events complete · Hold ${Math.ceil(this.game.missionTimer)}s`;
+            }
+
+            const solarPct = Math.round((this.game.isNight ? 0.3 : 1.0) * (mod.solarMult || 1) * 100);
+            const foodPct = Math.round((mod.foodMult || 1) * 100);
+            const visPct = Math.round((1 - (mod.visibilityDim || 0) * hazards.stormIntensity) * 100);
+            this.els['weather-solar-val'].textContent = `☀ Solar ${solarPct}%`;
+            this.els['weather-food-val'].textContent = `🌾 Crop ${foodPct}%`;
+            this.els['weather-vis-val'].textContent = `👁 Vis ${visPct}%`;
+
+            const reqMet = food.current >= req.food && energy.current >= req.energy && population.current >= req.population;
+            this.els['weather-events-text'].textContent = reqMet
+                ? `✓ Events ${hazards.eventsSurvived}/${hazards.totalWeatherEvents} · Hold F≥${req.food}, E≥${req.energy}, P≥${req.population}`
+                : `Events ${hazards.eventsSurvived}/${hazards.totalWeatherEvents} · Need F≥${req.food}, E≥${req.energy}, P≥${req.population}`;
+            this.els['weather-events-text'].className = `dual-stability ${reqMet ? 'ok' : 'warn'}`;
+        }
+
         _updateTutorialTracker(isTimed) {
             const tracker = this.els['tutorial-tracker'];
             if (!tracker) return;
@@ -640,7 +706,16 @@
             } else if (population.status === 'critical') {
                 msg = 'CRITICAL: POPULATION DECLINING — Stabilize Food & Energy supplies!';
                 level = 'critical';
-            } else if (currentLevel && currentLevel.mode === 'timed_survival' && this.game.missionTimer <= 30) {
+            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherState === 'extreme_weather') {
+                msg = 'EXTREME WEATHER: Solar -75% & Food -62%, low visibility — guard Colony Health & Energy!';
+                level = 'critical';
+            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherState === 'sandstorm') {
+                msg = 'SANDSTORM ACTIVE: Solar & Crop output reduced, limited visibility — protect stability!';
+                level = 'low';
+            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherNextEventIn <= 6) {
+                msg = `WEATHER ALERT: ${this.game.hazards.weatherNextEventLabel} in ${Math.ceil(this.game.hazards.weatherNextEventIn)}s — deposit cargo now!`;
+                level = 'low';
+            } else if (currentLevel && (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'weather_survival') && this.game.missionTimer <= 30) {
                 const req = currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
                 if (food.current < req.food || energy.current < req.energy || population.current < req.population) {
                     msg = `TIME RUNNING OUT: Reach Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} before 00:00!`;
@@ -755,11 +830,15 @@
                 stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
             }
 
-            if (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'dual_targets') {
+            if (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'dual_targets' || currentLevel.mode === 'weather_survival') {
                 const { food, energy, population } = resourceSystem.main;
+                const extraRow = currentLevel.mode === 'weather_survival'
+                    ? `<div class="stat-box"><span>Events Survived</span><strong>${hazards.eventsSurvived} / ${hazards.totalWeatherEvents}</strong></div>`
+                    : '';
                 this.els['gameover-stats'].innerHTML = `
                     <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>
                     <div class="stat-box"><span>Final Population</span><strong>${population.current} / ${population.max}</strong></div>
+                    ${extraRow}
                     <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
                     <div class="stat-box"><span>Time Survived</span><strong>${Math.floor(elapsedTime)}s</strong></div>
                     ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}

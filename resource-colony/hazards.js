@@ -32,9 +32,32 @@
             this.spawnQueue = [];
             this.spawnTicker = 0;
 
-            this.stormTimer = levelConfig && levelConfig.hasStorms ? 38 : Infinity;
+            this.stormTimer = levelConfig && levelConfig.hasStorms && !(levelConfig.weatherSchedule) ? 38 : Infinity;
             this.stormDuration = 0;
             this.stormIntensity = 0;
+
+            this.weatherSchedule = levelConfig && levelConfig.weatherSchedule ? levelConfig.weatherSchedule : null;
+            this.weatherState = 'clear';
+            this.weatherLabel = 'Clear';
+            this.weatherShortLabel = 'CLEAR';
+            this.weatherPhaseIndex = 0;
+            this.weatherPhaseRemaining = 0;
+            this.weatherNextEventIn = Infinity;
+            this.weatherNextEventLabel = '';
+            this.weatherPreWarnedPhase = -1;
+            this.eventsSurvived = 0;
+            this.totalWeatherEvents = this.weatherSchedule ? this.weatherSchedule.filter((p) => p.isEvent).length : 0;
+            this.weatherModifiers = {
+                solarMult: 1.0,
+                foodMult: 1.0,
+                visibilityDim: 0.0,
+                energyConsMult: 1.0,
+                wearRate: 0.0,
+                stormTarget: 0.0
+            };
+            if (this.weatherSchedule && this.weatherSchedule.length > 0) {
+                this._applyWeatherPhase(0, 0);
+            }
 
             this.meteorTimer = levelConfig && levelConfig.hasMeteors ? 26 : Infinity;
             this.ventTimer = levelConfig && levelConfig.hasVents ? 20 : Infinity;
@@ -156,6 +179,38 @@
             this.routePairIndex = 0;
             this.interruptCycleTimer = 10.5;
             this.interruptZoneIndex = 0;
+        }
+
+        _applyWeatherPhase(idx, elapsed) {
+            if (!this.weatherSchedule || !this.weatherSchedule[idx]) return;
+            const p = this.weatherSchedule[idx];
+            this.weatherPhaseIndex = idx;
+            this.weatherState = p.state;
+            this.weatherLabel = p.label;
+            this.weatherShortLabel = p.shortLabel || p.state.toUpperCase();
+            this.weatherPhaseRemaining = Math.max(0, p.end - elapsed);
+            this.weatherModifiers = {
+                solarMult: typeof p.solarMult === 'number' ? p.solarMult : 1.0,
+                foodMult: typeof p.foodMult === 'number' ? p.foodMult : 1.0,
+                visibilityDim: typeof p.visibilityDim === 'number' ? p.visibilityDim : 0.0,
+                energyConsMult: typeof p.energyConsMult === 'number' ? p.energyConsMult : 1.0,
+                wearRate: typeof p.wearRate === 'number' ? p.wearRate : 0.0,
+                stormTarget: typeof p.stormTarget === 'number' ? p.stormTarget : 0.0
+            };
+
+            if (p.isEvent) {
+                this.weatherNextEventIn = 0;
+                this.weatherNextEventLabel = p.label;
+            } else {
+                const nextEv = this.weatherSchedule.find((item, i) => i > idx && item.isEvent);
+                this.weatherNextEventIn = nextEv ? Math.max(0, nextEv.start - elapsed) : Infinity;
+                this.weatherNextEventLabel = nextEv ? nextEv.label : '';
+            }
+        }
+
+        finalizeWeatherSchedule() {
+            if (!this.weatherSchedule) return;
+            this.eventsSurvived = this.totalWeatherEvents;
         }
 
         _createDustStreakPool(count) {
@@ -427,8 +482,74 @@
                 }
             }
 
-            // 2. Environmental Hazard Timers (Dust Storm, Meteors, Seismic Vents)
-            if (this.stormDuration > 0) {
+            // 2. Environmental Hazard Timers (Controlled Weather Schedule OR Random Storm/Meteors/Vents)
+            if (this.weatherSchedule && this.weatherSchedule.length > 0) {
+                const elapsed = game.elapsedTime;
+                let idx = this.weatherSchedule.findIndex((p) => elapsed >= p.start && elapsed < p.end);
+                if (idx === -1) idx = this.weatherSchedule.length - 1;
+
+                if (idx !== this.weatherPhaseIndex) {
+                    const prev = this.weatherSchedule[this.weatherPhaseIndex];
+                    if (prev && prev.isEvent) {
+                        this.eventsSurvived = Math.min(this.totalWeatherEvents, this.eventsSurvived + 1);
+                    }
+                    this._applyWeatherPhase(idx, elapsed);
+                    const cur = this.weatherSchedule[idx];
+                    if (cur.state === 'extreme_weather') {
+                        game.ui.showToast('🌪 EXTREME WEATHER! Solar -75%, Food -62%, heavy dust visibility loss!', 'danger');
+                        game.audio.play('alarm');
+                    } else if (cur.state === 'sandstorm') {
+                        game.ui.showToast(`⚠ ${cur.label}! Solar & Food output reduced — visibility limited!`, 'warning');
+                        game.audio.play('alarm');
+                    } else {
+                        game.ui.showToast(`☀ ${cur.label} — Production restored! Gather & repair.`, 'info');
+                        game.audio.play('chime');
+                    }
+                }
+
+                const activePhase = this.weatherSchedule[idx];
+                this.weatherPhaseRemaining = Math.max(0, activePhase.end - elapsed);
+                if (activePhase.isEvent) {
+                    this.weatherNextEventIn = 0;
+                    this.weatherNextEventLabel = activePhase.label;
+                } else {
+                    const nextEv = this.weatherSchedule.find((item, i) => i > idx && item.isEvent);
+                    this.weatherNextEventIn = nextEv ? Math.max(0, nextEv.start - elapsed) : Infinity;
+                    this.weatherNextEventLabel = nextEv ? nextEv.label : '';
+
+                    const nextPhase = this.weatherSchedule[idx + 1];
+                    if (nextPhase && nextPhase.isEvent && nextPhase.start - elapsed <= 5.0 && this.weatherPreWarnedPhase !== idx + 1) {
+                        this.weatherPreWarnedPhase = idx + 1;
+                        game.ui.showToast(
+                            `⏳ ${nextPhase.label} in 5s — deposit cargo & verify reserves!`,
+                            nextPhase.state === 'extreme_weather' ? 'danger' : 'warning'
+                        );
+                        game.audio.play('alarm');
+                    }
+                }
+
+                const target = this.weatherModifiers.stormTarget || 0;
+                if (this.stormIntensity < target) {
+                    this.stormIntensity = Math.min(target, this.stormIntensity + dt * 0.45);
+                } else {
+                    this.stormIntensity = Math.max(target, this.stormIntensity - dt * 0.55);
+                }
+
+                // Surface instability & abrasive dust wear during storms/extreme weather
+                if (this.weatherModifiers.wearRate > 0) {
+                    if (colony.hub && colony.hub.hp > 0) {
+                        colony.hub.hp = Math.max(0, colony.hub.hp - this.weatherModifiers.wearRate * dt);
+                    }
+                    for (const b of colony.buildings) {
+                        if (b.type !== 'hub' && b.hp > 15) {
+                            b.hp = Math.max(15, b.hp - this.weatherModifiers.wearRate * 0.35 * dt);
+                        }
+                    }
+                    if (this.weatherState === 'extreme_weather' && Math.floor((elapsed - dt) * 0.5) !== Math.floor(elapsed * 0.5)) {
+                        game.addScreenShake(1.6);
+                    }
+                }
+            } else if (this.stormDuration > 0) {
                 this.stormDuration -= dt;
                 this.stormIntensity = Math.min(1, this.stormIntensity + dt * 0.6);
                 if (this.stormDuration <= 0) {
@@ -940,21 +1061,27 @@
 
         renderStormOverlay(ctx, viewW, viewH, dt) {
             if (this.stormIntensity <= 0.01) return;
+            const isExtreme = this.weatherState === 'extreme_weather';
             ctx.save();
-            ctx.fillStyle = `rgba(180, 120, 48, ${0.26 * this.stormIntensity})`;
+            ctx.fillStyle = isExtreme
+                ? `rgba(154, 62, 22, ${0.34 * this.stormIntensity})`
+                : `rgba(180, 120, 48, ${0.26 * this.stormIntensity})`;
             ctx.fillRect(0, 0, viewW, viewH);
 
-            ctx.strokeStyle = `rgba(253, 224, 171, ${0.42 * this.stormIntensity})`;
-            ctx.lineWidth = 1.6;
+            ctx.strokeStyle = isExtreme
+                ? `rgba(254, 215, 170, ${0.56 * this.stormIntensity})`
+                : `rgba(253, 224, 171, ${0.42 * this.stormIntensity})`;
+            ctx.lineWidth = isExtreme ? 2.1 : 1.6;
+            const speedBoost = isExtreme ? 1.45 : 1.0;
             for (const p of this.dustParticles) {
-                p.x += p.spd * dt * (0.6 + this.stormIntensity);
-                p.y += p.spd * 0.25 * dt;
+                p.x += p.spd * dt * (0.6 + this.stormIntensity) * speedBoost;
+                p.y += p.spd * (isExtreme ? 0.34 : 0.25) * dt * speedBoost;
                 if (p.x > viewW + 60) p.x = -60;
                 if (p.y > viewH + 40) p.y = -40;
-                ctx.globalAlpha = p.alpha * this.stormIntensity;
+                ctx.globalAlpha = Math.min(1, p.alpha * this.stormIntensity * (isExtreme ? 1.25 : 1.0));
                 ctx.beginPath();
                 ctx.moveTo(p.x, p.y);
-                ctx.lineTo(p.x - p.len, p.y - p.len * 0.25);
+                ctx.lineTo(p.x - p.len * (isExtreme ? 1.3 : 1.0), p.y - p.len * 0.25);
                 ctx.stroke();
             }
             ctx.restore();

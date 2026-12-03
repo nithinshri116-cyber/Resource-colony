@@ -94,34 +94,53 @@
             id: 3,
             levelNumber: 3,
             name: 'Environmental Crisis',
-            difficulty: 'Challenging',
-            difficultyTier: 'challenging',
-            subtitle: 'Survive dust storms & meteor impacts',
-            description: 'Endure toxic dust storms and meteor strikes while expanding Oxygen/Bio-Domes and Repair Bays.',
-            waves: 5,
-            firstWaveDelay: 26,
+            difficulty: 'Medium-Hard',
+            difficultyTier: 'medium-hard',
+            mode: 'weather_survival',
+            durationSeconds: 135,
+            noWaves: true,
             hasStorms: true,
-            hasMeteors: true,
+            hasScheduledWeather: true,
+            hasMeteors: false,
             hasVents: false,
-            startingResources: { ore: 120, crystal: 45, biomass: 30 },
+            o2DrainScale: 0.65,
+            minRequirements: { food: 45, energy: 50, population: 6 },
+            subtitle: 'Dry unstable terrain, sandstorms & extreme weather',
+            description: 'Stockpile resources on an arid, fractured surface before controlled Sandstorms and Extreme Weather cut solar power, food output, and visibility.',
+            waves: 0,
+            firstWaveDelay: 999,
+            weatherSchedule: [
+                { start: 0, end: 24, state: 'clear', label: 'Clear Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
+                { start: 24, end: 50, state: 'sandstorm', label: 'Sandstorm', shortLabel: 'SANDSTORM', solarMult: 0.45, foodMult: 0.60, visibilityDim: 0.44, energyConsMult: 1.20, stormTarget: 0.72, wearRate: 0.75, isEvent: true },
+                { start: 50, end: 72, state: 'clear', label: 'Calm Recovery Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
+                { start: 72, end: 98, state: 'extreme_weather', label: 'Extreme Weather Period', shortLabel: 'EXTREME', solarMult: 0.25, foodMult: 0.38, visibilityDim: 0.68, energyConsMult: 1.38, stormTarget: 1.0, wearRate: 1.85, isEvent: true },
+                { start: 98, end: 114, state: 'clear', label: 'Final Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
+                { start: 114, end: 135, state: 'sandstorm', label: 'Severe Sandstorm Surge', shortLabel: 'SANDSTORM', solarMult: 0.40, foodMult: 0.55, visibilityDim: 0.54, energyConsMult: 1.25, stormTarget: 0.85, wearRate: 1.05, isEvent: true }
+            ],
+            startingResources: { ore: 105, crystal: 35, biomass: 25 },
             colonyConfig: {
-                initialPop: 7,
+                initialPop: 6,
                 initialFood: 55,
-                initialEnergy: 75,
-                foodThreshold: 20,
-                energyThreshold: 20,
-                popGrowthRate: 0.10,
-                popDecayRate: 0.20
+                initialEnergy: 65,
+                foodThreshold: 25,
+                energyThreshold: 30,
+                popGrowthRate: 0.045,
+                popDecayRate: 0.16,
+                foodConsScale: 1.1,
+                energyConsScale: 1.1,
+                hubFoodProdScale: 0.6,
+                hubEnergyProdScale: 0.15
             },
             terrainTheme: {
-                groundA: '#171128',
-                groundB: '#1f1636',
-                rockFill: '#2e1f4d',
-                rockStroke: '#6d28d9',
-                crater: 'rgba(19, 12, 36, 0.5)'
+                groundA: '#2b1810',
+                groundB: '#3f2317',
+                rockFill: '#5c3624',
+                rockStroke: '#a1623b',
+                crater: 'rgba(31, 15, 9, 0.55)',
+                fissures: true
             },
-            nodeCounts: { ore: 14, crystal: 14, biomass: 9 },
-            obstacleCount: 18
+            nodeCounts: { ore: 4, crystal: 4, biomass: 5 },
+            obstacleCount: 10
         },
         {
             id: 4,
@@ -315,6 +334,94 @@
                 return { hubX, hubY, obstacles, craters, zones };
             }
 
+            // Level 3: Dry and unstable planetary surface with arid basins & tectonic fissures
+            if (levelConfig.mode === 'weather_survival') {
+                const zones = {
+                    base: {
+                        label: 'COLONY BASE',
+                        x: hubX,
+                        y: hubY,
+                        rx: 184,
+                        ry: 138
+                    },
+                    resources: [
+                        {
+                            id: 'arid_bio_nw',
+                            label: 'HYDROPONIC BASIN',
+                            type: 'biomass',
+                            x: 200,
+                            y: 215,
+                            rx: 112,
+                            ry: 105,
+                            fill: 'rgba(22, 101, 52, 0.22)',
+                            stroke: 'rgba(52, 211, 153, 0.55)'
+                        },
+                        {
+                            id: 'arid_bio_se',
+                            label: 'OXYGEN FLORA FLATS',
+                            type: 'biomass',
+                            x: WIDTH - 200,
+                            y: 505,
+                            rx: 112,
+                            ry: 105,
+                            fill: 'rgba(22, 101, 52, 0.22)',
+                            stroke: 'rgba(52, 211, 153, 0.55)'
+                        },
+                        {
+                            id: 'solar_crystal_ne',
+                            label: 'SOLAR CRYSTAL MESA',
+                            type: 'crystal',
+                            x: WIDTH - 205,
+                            y: 210,
+                            rx: 116,
+                            ry: 110,
+                            fill: 'rgba(14, 116, 144, 0.20)',
+                            stroke: 'rgba(56, 189, 248, 0.55)'
+                        },
+                        {
+                            id: 'fractured_ore_sw',
+                            label: 'FRACTURED ORE RIDGE',
+                            type: 'ore',
+                            x: 205,
+                            y: 505,
+                            rx: 116,
+                            ry: 110,
+                            fill: 'rgba(180, 83, 9, 0.22)',
+                            stroke: 'rgba(245, 158, 11, 0.55)'
+                        }
+                    ]
+                };
+
+                const craters = [
+                    { x: 430, y: 150, radius: 30 },
+                    { x: WIDTH - 430, y: 560, radius: 34 },
+                    { x: 145, y: 365, radius: 26 },
+                    { x: WIDTH - 145, y: 355, radius: 28 },
+                    { x: 525, y: 575, radius: 24 },
+                    { x: WIDTH - 525, y: 140, radius: 24 }
+                ];
+
+                const fissures = [
+                    [{ x: 295, y: 110 }, { x: 350, y: 165 }, { x: 325, y: 235 }, { x: 385, y: 290 }],
+                    [{ x: WIDTH - 305, y: 605 }, { x: WIDTH - 365, y: 545 }, { x: WIDTH - 335, y: 475 }, { x: WIDTH - 395, y: 425 }],
+                    [{ x: 315, y: 580 }, { x: 375, y: 520 }, { x: 425, y: 545 }],
+                    [{ x: WIDTH - 315, y: 135 }, { x: WIDTH - 375, y: 195 }, { x: WIDTH - 435, y: 170 }]
+                ];
+
+                const obstacles = [
+                    this._makeRockObstacle(385, 255, 26),
+                    this._makeRockObstacle(385, 455, 28),
+                    this._makeRockObstacle(WIDTH - 385, 255, 28),
+                    this._makeRockObstacle(WIDTH - 385, 455, 26),
+                    this._makeRockObstacle(545, 145, 24),
+                    this._makeRockObstacle(WIDTH - 545, 570, 24),
+                    this._makeRockObstacle(125, 355, 26),
+                    this._makeRockObstacle(WIDTH - 125, 355, 26)
+                ];
+
+                return { hubX, hubY, obstacles, craters, fissures, zones };
+            }
+
             // Clearly separated single-screen landscape zones for Levels 2-5
             const zones = {
                 base: {
@@ -480,6 +587,31 @@
 
                 resourceMgr.spawnNode('ore', hubX - 40, hubY + 185, 110);
                 resourceMgr.spawnNode('ore', hubX + 40, hubY - 185, 110);
+                return;
+            }
+
+            if (levelConfig.mode === 'weather_survival') {
+                const bioNW = zones.resources.find((z) => z.id === 'arid_bio_nw');
+                const bioSE = zones.resources.find((z) => z.id === 'arid_bio_se');
+                const cryNE = zones.resources.find((z) => z.id === 'solar_crystal_ne');
+                const oreSW = zones.resources.find((z) => z.id === 'fractured_ore_sw');
+
+                resourceMgr.spawnNode('biomass', bioNW.x - 35, bioNW.y - 24, 140);
+                resourceMgr.spawnNode('biomass', bioNW.x + 36, bioNW.y + 24, 140);
+                resourceMgr.spawnNode('biomass', bioSE.x - 36, bioSE.y - 22, 140);
+                resourceMgr.spawnNode('biomass', bioSE.x + 35, bioSE.y + 24, 140);
+
+                resourceMgr.spawnNode('crystal', cryNE.x - 38, cryNE.y - 28, 135);
+                resourceMgr.spawnNode('crystal', cryNE.x + 34, cryNE.y + 22, 135);
+                resourceMgr.spawnNode('crystal', cryNE.x - 10, cryNE.y + 44, 125);
+
+                resourceMgr.spawnNode('ore', oreSW.x - 36, oreSW.y - 26, 140);
+                resourceMgr.spawnNode('ore', oreSW.x + 34, oreSW.y + 24, 140);
+                resourceMgr.spawnNode('ore', oreSW.x + 8, oreSW.y - 42, 130);
+
+                // Quick starter deposits right outside the base compound rim for pre-storm prep
+                resourceMgr.spawnNode('crystal', hubX + 205, hubY - 18, 115);
+                resourceMgr.spawnNode('ore', hubX - 205, hubY + 18, 120);
                 return;
             }
 

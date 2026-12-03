@@ -32,6 +32,7 @@
             this.currentLevel = null;
             this.obstacles = [];
             this.craters = [];
+            this.fissures = [];
             this.zones = null;
 
             this.camera = { x: 0, y: 0, shake: 0 };
@@ -312,6 +313,7 @@
             const world = RC.LevelManager.generateWorld(levelConfig);
             this.obstacles = world.obstacles;
             this.craters = world.craters;
+            this.fissures = world.fissures || [];
             this.zones = world.zones;
 
             this.resources.reset();
@@ -437,7 +439,7 @@
 
         updateTimers(dt) {
             this.elapsedTime += dt;
-            if (this.currentLevel && this.currentLevel.mode === 'timed_survival') {
+            if (this.currentLevel && (this.currentLevel.mode === 'timed_survival' || this.currentLevel.mode === 'weather_survival')) {
                 this.missionTimer = Math.max(0, this.missionTimer - dt);
             }
             this.cycleTime = (this.cycleTime + dt) % RC.CONFIG.DAY_CYCLE.DURATION;
@@ -503,6 +505,21 @@
                         this._finishGame(true, `Foundation secured! Maintained Food (≥${req.food}), Energy (≥${req.energy}), and Population (≥${req.population}).`);
                     } else {
                         this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
+                    }
+                }
+                return;
+            }
+            if (this.currentLevel && this.currentLevel.mode === 'weather_survival') {
+                if (this.missionTimer <= 0) {
+                    this.hazards.finalizeWeatherSchedule();
+                    const req = this.currentLevel.minRequirements || { food: 45, energy: 50, population: 6 };
+                    const { food, energy, population } = this.resourceSystem.main;
+                    const eventsOk = this.hazards.eventsSurvived >= this.hazards.totalWeatherEvents;
+                    if (eventsOk && food.current >= req.food && energy.current >= req.energy && population.current >= req.population) {
+                        this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 45 + this.hazards.eventsSurvived * 120);
+                        this._finishGame(true, `Survived all ${this.hazards.totalWeatherEvents} weather events and maintained Food (≥${req.food}), Energy (≥${req.energy}), & Pop (≥${req.population})!`);
+                    } else {
+                        this._finishGame(false, `Timer expired before securing minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
                     }
                 }
                 return;
@@ -728,12 +745,38 @@
             ctx.lineWidth = 3;
             ctx.strokeRect(6, 6, WIDTH - 12, HEIGHT - 12);
 
-            // 6. Decorative craters
+            // 6. Decorative craters & arid planetary fissures
             ctx.fillStyle = theme.crater;
             for (const c of this.craters) {
                 ctx.beginPath();
                 ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
                 ctx.fill();
+            }
+
+            if (this.fissures && this.fissures.length > 0) {
+                const isExtreme = this.hazards && this.hazards.weatherState === 'extreme_weather';
+                ctx.save();
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                for (const line of this.fissures) {
+                    if (line.length < 2) continue;
+                    // Outer weathered rim
+                    ctx.strokeStyle = isExtreme
+                        ? `rgba(245, 158, 11, ${0.22 + Math.abs(Math.sin(time * 4)) * 0.16})`
+                        : 'rgba(180, 83, 9, 0.22)';
+                    ctx.lineWidth = 7;
+                    ctx.beginPath();
+                    line.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                    ctx.stroke();
+
+                    // Deep dry fault crack
+                    ctx.strokeStyle = 'rgba(18, 8, 4, 0.78)';
+                    ctx.lineWidth = 2.6;
+                    ctx.beginPath();
+                    line.forEach((pt, idx) => (idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                    ctx.stroke();
+                }
+                ctx.restore();
             }
 
             // 7. Top-down Rock Obstacles with drop shadow & ridge bevel
@@ -812,30 +855,38 @@
             const cycleProgress = this.cycleTime / RC.CONFIG.DAY_CYCLE.DURATION;
             const { NIGHT_START, NIGHT_END, MAX_DARKNESS } = RC.CONFIG.DAY_CYCLE;
 
-            let darkness = 0;
+            let nightDarkness = 0;
             if (cycleProgress >= NIGHT_START && cycleProgress <= NIGHT_END) {
                 const mid = (NIGHT_START + NIGHT_END) * 0.5;
                 const half = (NIGHT_END - NIGHT_START) * 0.5;
                 const distFromMid = Math.abs(cycleProgress - mid) / half;
-                darkness = MAX_DARKNESS * RC.Physics.clamp((1 - distFromMid) * 2.2, 0, 1);
+                nightDarkness = MAX_DARKNESS * RC.Physics.clamp((1 - distFromMid) * 2.2, 0, 1);
             }
+            const isScheduledStorm = !!(this.hazards && this.hazards.weatherSchedule);
+            const stormDarkness = isScheduledStorm
+                ? this.hazards.stormIntensity * (this.hazards.weatherState === 'extreme_weather' ? 0.68 : 0.52)
+                : 0;
+            const darkness = Math.min(0.84, Math.max(nightDarkness, stormDarkness));
             if (darkness <= 0.02) return;
 
             const lCtx = this.lightCtx;
             lCtx.globalCompositeOperation = 'source-over';
             lCtx.clearRect(0, 0, w, h);
-            lCtx.fillStyle = `rgba(2, 6, 23, ${darkness})`;
+            lCtx.fillStyle = stormDarkness > nightDarkness
+                ? `rgba(46, 24, 12, ${darkness})`
+                : `rgba(2, 6, 23, ${darkness})`;
             lCtx.fillRect(0, 0, w, h);
 
             lCtx.globalCompositeOperation = 'destination-out';
+            const visScale = 1 - stormDarkness * 0.35;
 
             // Cut out light around player
-            this._punchLight(lCtx, this.player.x, this.player.y, 175);
+            this._punchLight(lCtx, this.player.x, this.player.y, 175 * visScale);
 
             // Cut out light around colony buildings
             for (const b of this.colony.buildings) {
                 const def = RC.CONFIG.BUILDINGS[b.type];
-                const r = (def.lightRadius || 90) * (this.colony.isBrownout ? 0.72 : 1.0);
+                const r = (def.lightRadius || 90) * (this.colony.isBrownout ? 0.72 : 1.0) * visScale;
                 this._punchLight(lCtx, b.x, b.y, r);
             }
 

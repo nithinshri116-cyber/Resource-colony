@@ -1002,7 +1002,7 @@ button {
 }
 .diff-badge.easy { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
 .diff-badge.normal, .diff-badge.medium { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
-.diff-badge.challenging { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+.diff-badge.challenging, .diff-badge.medium-hard { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
 .diff-badge.hard { background: rgba(249, 115, 22, 0.24); color: #fdba74; }
 .diff-badge.extreme { background: rgba(244, 63, 94, 0.26); color: #fda4af; }
 
@@ -1083,6 +1083,46 @@ button {
 }
 .dual-stability.ok { color: #6ee7b7; }
 .dual-stability.warn { color: #fcd34d; }
+
+.weather-tracker {
+    min-width: 268px;
+    border-color: rgba(245, 158, 11, 0.42);
+}
+.weather-head-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+.weather-head-row .tut-header { margin-bottom: 0; }
+.weather-badge {
+    font-size: 0.62rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 5px;
+}
+.weather-badge.clear { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.weather-badge.warning { background: rgba(250, 204, 21, 0.24); color: #fef08a; }
+.weather-badge.sandstorm { background: rgba(245, 158, 11, 0.28); color: #fcd34d; }
+.weather-badge.extreme { background: rgba(244, 63, 94, 0.32); color: #fecdd3; }
+.weather-next {
+    font-size: 0.76rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-bottom: 5px;
+}
+.weather-mods {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 0.68rem;
+    color: #e2e8f0;
+    background: rgba(2, 6, 23, 0.45);
+    padding: 4px 7px;
+    border-radius: 6px;
+}
 
 .level-sub {
     margin: 0 0 12px;
