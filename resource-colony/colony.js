@@ -762,13 +762,17 @@
             const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
             const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
             const emRem = this._getEmergencySupplyRemaining(game);
+            const dtarg = game && game.currentLevel && game.currentLevel.deliveryTargets;
+            const dp = (game && game.deliveryProgress) || { food: 0, energy: 0 };
+            const targetRemFood = dtarg ? Math.max(0, (dtarg.food || 0) - dp.food) : 0;
+            const targetRemEnergy = dtarg ? Math.max(0, (dtarg.energy || 0) - dp.energy) : 0;
             const anchor = isOutpost ? this.outpost : this.hub;
 
             if (player.cargo.biomass > 0) {
                 const freeF = isOutpost
                     ? Math.max(0, this.outpost.foodMax - this.outpost.food)
                     : Math.max(0, this.resourceSystem.main.food.max - this.resourceSystem.main.food.current);
-                const maxAcceptFood = Math.max(freeF, emRem.food);
+                const maxAcceptFood = Math.max(freeF, emRem.food, targetRemFood);
                 const usedBio = Math.min(player.cargo.biomass, maxAcceptFood / fRatio);
                 if (usedBio > 0.1) {
                     const fg = usedBio * fRatio;
@@ -806,7 +810,7 @@
                 const freeE = isOutpost
                     ? Math.max(0, this.outpost.energyMax - this.outpost.energy)
                     : Math.max(0, this.resourceSystem.main.energy.max - this.resourceSystem.main.energy.current);
-                const maxAcceptEnergy = Math.max(freeE, emRem.energy);
+                const maxAcceptEnergy = Math.max(freeE, emRem.energy, targetRemEnergy);
                 const usedCry = Math.min(player.cargo.crystal, maxAcceptEnergy / eRatio);
                 if (usedCry > 0.1) {
                     const eg = usedCry * eRatio;

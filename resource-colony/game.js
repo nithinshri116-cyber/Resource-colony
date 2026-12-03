@@ -143,6 +143,11 @@
                     return;
                 }
 
+                if (e.code === 'KeyP' && (this.state === 'playing' || this.state === 'paused') && !this.awaitingTutorial) {
+                    this.togglePause();
+                    return;
+                }
+
                 if (this.state === 'completing' && this.completionSequence && this.completionSequence.timer >= 1.2) {
                     if (e.code === 'Space' || e.code === 'Enter') {
                         e.preventDefault();

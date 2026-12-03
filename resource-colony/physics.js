@@ -57,10 +57,15 @@
             const dSq = dx * dx + dy * dy;
             if (dSq >= minDist * minDist) return false;
 
-            const d = Math.sqrt(dSq) || 0.001;
-            const overlap = minDist - d;
-            const nx = dx / d;
-            const ny = dy / d;
+            let nx = 1;
+            let ny = 0;
+            let overlap = minDist;
+            if (dSq > 1e-8) {
+                const d = Math.sqrt(dSq);
+                overlap = minDist - d;
+                nx = dx / d;
+                ny = dy / d;
+            }
 
             if (pushMoverOnly) {
                 mover.x += nx * overlap;
