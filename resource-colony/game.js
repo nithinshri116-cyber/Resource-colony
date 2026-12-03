@@ -365,6 +365,15 @@
             this.player.reset(world.hubX, world.hubY + 86);
             this.hazards.reset(levelConfig);
 
+            // Clear any held input state from prior run before restarting level
+            this.input.keys = {};
+            this.input.mouseDown = false;
+            this.input.rightMouseDown = false;
+            this.input.touchMoveX = 0;
+            this.input.touchMoveY = 0;
+            this.input.touchMine = false;
+            this.input.touchFire = false;
+
             this.buildMode = null;
             this.completionSequence = null;
             this.score = 0;
@@ -372,6 +381,7 @@
             this.lastRunSummary = null;
             this.kills = 0;
             this.elapsedTime = 0;
+            this.lastTimestamp = performance.now();
             this.missionTimer = levelConfig.durationSeconds || 0;
             this.deliveryProgress = { food: 0, energy: 0 };
             this.criticalShortageTimer = 0;
@@ -394,6 +404,7 @@
             this._handleResize();
             this.storage.incrementStats({ gamesPlayed: 1 });
             this.audio.startAmbient();
+            this.audio.setAmbientMood(false, false, 0, 'clear');
             this.ui.showGameHUD();
             this.ui.updateHUD();
             if (this.awaitingTutorial) {
@@ -419,12 +430,27 @@
             if (this.state !== 'playing' && this.state !== 'paused') return;
             const nextPaused = typeof forceState === 'boolean' ? forceState : this.state === 'playing';
             this.state = nextPaused ? 'paused' : 'playing';
+            if (nextPaused) {
+                this.input.keys = {};
+                this.input.mouseDown = false;
+                this.input.rightMouseDown = false;
+                if (this.ui.els['pause-level-label'] && this.currentLevel) {
+                    this.ui.els['pause-level-label'].textContent =
+                        `LEVEL ${this.currentLevel.levelNumber || this.currentLevel.id} · ${this.currentLevel.name.toUpperCase()}`;
+                }
+                this.ui.syncSettingsUI();
+            }
             this.ui.toggleModal('screen-pause', nextPaused);
         }
 
         returnToMenu() {
             this.state = 'menu';
             this.buildMode = null;
+            this.completionSequence = null;
+            this.input.keys = {};
+            this.input.mouseDown = false;
+            this.input.rightMouseDown = false;
+            this.audio.setAmbientMood(false, false, 0, 'clear');
             this._handleResize();
             this.ui.showMenu();
         }

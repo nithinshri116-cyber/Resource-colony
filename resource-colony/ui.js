@@ -55,9 +55,11 @@
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
                 'inspector-hp', 'inspector-desc', 'btn-upgrade-bld', 'btn-repair-bld', 'btn-demolish-bld',
                 'touch-joystick', 'touch-stick-knob', 'btn-touch-mine', 'btn-touch-fire', 'btn-touch-dash',
-                'toast-banner', 'gameover-title', 'gameover-subtitle',
+                'toast-banner', 'gameover-card', 'gameover-badge', 'gameover-reason-box', 'gameover-title', 'gameover-subtitle',
                 'gameover-stats', 'btn-next-level', 'btn-retry-level', 'btn-gameover-menu',
                 'btn-open-manual', 'btn-open-settings', 'btn-close-manual', 'btn-close-settings',
+                'pause-level-label', 'btn-pause-mute-toggle', 'pause-master-val', 'pause-sfx-val',
+                'pause-setting-master', 'pause-setting-sfx', 'pause-setting-music', 'pause-setting-env-audio',
                 'btn-resume', 'btn-restart-pause', 'btn-quit-pause',
                 'setting-master', 'setting-sfx', 'setting-music', 'setting-env-audio', 'setting-shake', 'setting-grid',
                 'setting-difficulty', 'btn-reset-save'
@@ -162,6 +164,29 @@
             });
             this.els['btn-quit-pause'].addEventListener('click', () => this.game.returnToMenu());
 
+            // Inline Pause Sound Controls (bidirectionally synced with Settings modal)
+            this.els['btn-pause-mute-toggle'].addEventListener('click', () => this.toggleSoundMute());
+            this.els['pause-setting-master'].addEventListener('input', (e) => {
+                this.game.storage.updateSettings({ masterVolume: parseFloat(e.target.value) });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+            this.els['pause-setting-sfx'].addEventListener('input', (e) => {
+                this.game.storage.updateSettings({ sfxVolume: parseFloat(e.target.value) });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+            this.els['pause-setting-music'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ musicEnabled: e.target.checked });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+            this.els['pause-setting-env-audio'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ envMuted: !e.target.checked });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+
             this.els['btn-retry-level'].addEventListener('click', () => {
                 this.toggleModal('screen-gameover', false);
                 this.game.startLevel(this.game.currentLevel.id);
@@ -182,10 +207,12 @@
             this.els['setting-sfx'].addEventListener('input', (e) => {
                 this.game.storage.updateSettings({ sfxVolume: parseFloat(e.target.value) });
                 this.game.audio.syncVolumes();
+                this.syncSettingsUI();
             });
             this.els['setting-music'].addEventListener('change', (e) => {
                 this.game.storage.updateSettings({ musicEnabled: e.target.checked });
                 this.game.audio.syncVolumes();
+                this.syncSettingsUI();
             });
             this.els['setting-env-audio'].addEventListener('change', (e) => {
                 this.game.storage.updateSettings({ envMuted: !e.target.checked });
@@ -331,6 +358,24 @@
                 this.els['menu-sound-icon'].textContent = isOn ? '🔊' : '🔇';
                 this.els['menu-sound-led'].className = `sound-led ${isOn ? 'on' : 'off'}`;
             }
+
+            if (this.els['pause-setting-master']) {
+                this.els['pause-setting-master'].value = s.masterVolume;
+                this.els['pause-master-val'].textContent = `${Math.round(s.masterVolume * 100)}%`;
+            }
+            if (this.els['pause-setting-sfx']) {
+                this.els['pause-setting-sfx'].value = s.sfxVolume;
+                this.els['pause-sfx-val'].textContent = `${Math.round(s.sfxVolume * 100)}%`;
+            }
+            if (this.els['pause-setting-music']) {
+                this.els['pause-setting-music'].checked = s.musicEnabled;
+            }
+            if (this.els['pause-setting-env-audio']) {
+                this.els['pause-setting-env-audio'].checked = !s.envMuted;
+            }
+            if (this.els['btn-pause-mute-toggle']) {
+                this.els['btn-pause-mute-toggle'].textContent = isOn ? 'Mute All' : 'Unmute';
+            }
         }
 
         syncMenuTelemetry() {
@@ -366,6 +411,7 @@
         }
 
         showMenu() {
+            this.clearToast();
             this.renderLevelSelect();
             this.syncMenuTelemetry();
             this.syncSettingsUI();
@@ -375,9 +421,13 @@
             this.els['screen-gameover'].classList.add('hidden');
             this.els['modal-levels'].classList.add('hidden');
             this.els['modal-tutorial'].classList.add('hidden');
+            this.els['modal-settings'].classList.add('hidden');
+            this.els['inspector-panel'].classList.add('hidden');
         }
 
         showGameHUD() {
+            this.clearToast();
+            this.syncSettingsUI();
             this.els['screen-menu'].classList.add('hidden');
             this.els['modal-levels'].classList.add('hidden');
             this.els['modal-manual'].classList.add('hidden');
@@ -386,7 +436,15 @@
             this.els['hud'].classList.remove('hidden');
             this.els['screen-pause'].classList.add('hidden');
             this.els['screen-gameover'].classList.add('hidden');
+            this.els['inspector-panel'].classList.add('hidden');
             this.buildHotbar();
+        }
+
+        clearToast() {
+            clearTimeout(this.toastTimeout);
+            if (this.els['toast-banner']) {
+                this.els['toast-banner'].classList.add('hidden');
+            }
         }
 
         renderLevelSelect() {
@@ -1233,9 +1291,52 @@
             const newBestBadge = res.isNewBest ? '<span class="new-best-tag">NEW BEST!</span>' : '';
 
             this.toggleModal('screen-gameover', true);
-            this.els['gameover-title'].textContent = victory ? 'MISSION COMPLETE!' : 'COLONY LOST';
+            if (this.els['gameover-card']) {
+                this.els['gameover-card'].className = `modal-card state-card ${victory ? 'win' : 'lose'}`;
+            }
+            if (this.els['gameover-badge']) {
+                this.els['gameover-badge'].className = `state-badge ${victory ? 'win' : 'lose'}`;
+                this.els['gameover-badge'].textContent = victory
+                    ? `SECTOR ${currentLevel.levelNumber || currentLevel.id} // MISSION COMPLETED`
+                    : `SECTOR ${currentLevel.levelNumber || currentLevel.id} // MISSION FAILED`;
+            }
+            if (this.els['gameover-reason-box']) {
+                this.els['gameover-reason-box'].className = `reason-callout ${victory ? 'win' : 'lose'}`;
+            }
+            this.els['gameover-title'].textContent = victory ? 'MISSION COMPLETED' : 'MISSION FAILED';
             this.els['gameover-title'].className = victory ? 'victory-text' : 'defeat-text';
-            this.els['gameover-subtitle'].textContent = reason;
+            this.els['gameover-subtitle'].textContent = victory ? reason : `Reason for Failure: ${reason}`;
+
+            const { food, energy, population } = resourceSystem.main;
+            const out = colony.outpost;
+            const hasOutpost = !!(out && out.established);
+            const totalPop = population.current + (hasOutpost && out.activated ? out.pop : 0);
+            const maxPop = population.max + (hasOutpost && out.activated ? out.popMax : 0);
+
+            const hubHp = colony.hub ? Math.max(0, Math.ceil(colony.hub.hp)) : 0;
+            const hubMaxHp = colony.hub ? colony.hub.maxHp : 900;
+            const hpPct = Math.round(((res.avgHpRatio !== undefined ? res.avgHpRatio : (hubHp / Math.max(1, hubMaxHp))) * 100));
+            const colonyHealthStr = hasOutpost
+                ? `${hpPct}% (Hub ${hubHp}/${hubMaxHp} · Out ${Math.max(0, Math.ceil(out.hp))}/${out.maxHp})`
+                : `${hubHp}/${hubMaxHp} (${hpPct}%)`;
+
+            let timeRemainingLabel = 'Time Remaining';
+            let timeRemainingVal = '00:00';
+            if (['timed_survival', 'weather_survival', 'ultimate_survival'].includes(currentLevel.mode)) {
+                timeRemainingVal = this._formatClock(Math.ceil(this.game.missionTimer || 0));
+            } else if (currentLevel.mode === 'expansion_outpost') {
+                const holdReq = currentLevel.stabilityHoldSeconds || 20;
+                const remHold = Math.max(0, holdReq - (this.game.expansionHoldTimer || 0));
+                timeRemainingLabel = 'Hold Remaining';
+                timeRemainingVal = this._formatClock(Math.ceil(remHold));
+            } else if (currentLevel.parTimeSeconds) {
+                const remPar = Math.max(0, currentLevel.parTimeSeconds - elapsedTime);
+                timeRemainingLabel = 'Par Time Left';
+                timeRemainingVal = this._formatClock(Math.ceil(remPar));
+            } else {
+                timeRemainingLabel = 'Time Elapsed';
+                timeRemainingVal = this._formatClock(Math.floor(elapsedTime));
+            }
 
             const breakdownHtml = `
                 <div class="score-breakdown-box">
@@ -1250,48 +1351,47 @@
                 </div>
             `;
 
-            const scoreBoxesHtml = `
-                <div class="stat-box"><span>Level Score</span><strong>${res.levelScore.toLocaleString()}${newBestBadge}</strong></div>
-                <div class="stat-box"><span>Best Score</span><strong>${res.bestScore.toLocaleString()}</strong></div>
-                <div class="stat-box"><span>Total Score</span><strong>${res.totalScore.toLocaleString()}</strong></div>
-                <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
-            `;
-
-            if (['timed_survival', 'dual_targets', 'weather_survival', 'expansion_outpost', 'ultimate_survival'].includes(currentLevel.mode)) {
-                const { food, energy, population } = resourceSystem.main;
+            if (victory) {
                 const dp = this.game.deliveryProgress || { food: 0, energy: 0 };
                 let extraRow = '';
                 if (currentLevel.mode === 'weather_survival') {
                     extraRow = `<div class="stat-box"><span>Events Survived</span><strong>${hazards.eventsSurvived} / ${hazards.totalWeatherEvents}</strong></div>`;
-                } else if (currentLevel.mode === 'expansion_outpost' && colony.outpost) {
-                    extraRow = `<div class="stat-box"><span>Outpost F / E / Pop</span><strong>${Math.round(colony.outpost.food)} / ${Math.round(colony.outpost.energy)} / ${colony.outpost.pop}</strong></div>`;
                 } else if (currentLevel.mode === 'ultimate_survival') {
-                    const outText = colony.outpost ? `${Math.round(colony.outpost.food)} / ${Math.round(colony.outpost.energy)} / ${colony.outpost.pop}` : '0 / 0 / 0';
                     const evTotal = (hazards.missionEvents || []).length || hazards.totalWeatherEvents;
-                    extraRow = `<div class="stat-box"><span>Outpost F / E / Pop</span><strong>${outText}</strong></div>` +
-                        `<div class="stat-box"><span>Deliveries &amp; Events</span><strong>${Math.round(dp.food)}F · ${Math.round(dp.energy)}E · ${hazards.missionEventsResolved}/${evTotal}</strong></div>`;
+                    extraRow = `<div class="stat-box"><span>Deliveries &amp; Events</span><strong>${Math.round(dp.food)}F · ${Math.round(dp.energy)}E · ${hazards.missionEventsResolved}/${evTotal}</strong></div>`;
+                } else if (!['timed_survival', 'dual_targets', 'expansion_outpost'].includes(currentLevel.mode)) {
+                    extraRow = `<div class="stat-box"><span>Waves &amp; Kills</span><strong>${hazards.waveNumber} Waves · ${kills} Kills</strong></div>`;
                 }
+
                 this.els['gameover-stats'].innerHTML = `
-                    ${scoreBoxesHtml}
+                    <div class="stat-box"><span>Final Score</span><strong>${res.levelScore.toLocaleString()}${newBestBadge}</strong></div>
+                    <div class="stat-box"><span>Remaining Population</span><strong>${totalPop} / ${maxPop}</strong></div>
+                    <div class="stat-box"><span>Colony Health</span><strong>${colonyHealthStr}</strong></div>
+                    <div class="stat-box"><span>${timeRemainingLabel}</span><strong>${timeRemainingVal}</strong></div>
+                    <div class="stat-box"><span>Best Score / Total</span><strong>${res.bestScore.toLocaleString()} / ${res.totalScore.toLocaleString()}</strong></div>
                     <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>
-                    <div class="stat-box"><span>Final Population</span><strong>${population.current} / ${population.max}</strong></div>
                     ${extraRow}
                     ${breakdownHtml}
-                    <div class="stat-box full"><span>Three-Star Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>
+                    <div class="stat-box full"><span>Star Rating (${stars} / 3 Stars)</span><strong class="stars rating-stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>
                 `;
             } else {
                 this.els['gameover-stats'].innerHTML = `
-                    ${scoreBoxesHtml}
-                    <div class="stat-box"><span>Waves Survived</span><strong>${hazards.waveNumber}</strong></div>
-                    <div class="stat-box"><span>Hostiles Eliminated</span><strong>${kills}</strong></div>
+                    <div class="stat-box"><span>Final Score</span><strong>${res.levelScore.toLocaleString()}</strong></div>
+                    <div class="stat-box"><span>Best Score</span><strong>${res.bestScore.toLocaleString()}</strong></div>
+                    <div class="stat-box"><span>Remaining Population</span><strong>${totalPop} / ${maxPop}</strong></div>
+                    <div class="stat-box"><span>Colony Health</span><strong>${colonyHealthStr}</strong></div>
+                    <div class="stat-box"><span>${timeRemainingLabel}</span><strong>${timeRemainingVal}</strong></div>
+                    <div class="stat-box"><span>Time Survived</span><strong>${this._formatClock(Math.floor(elapsedTime))}</strong></div>
                     ${breakdownHtml}
-                    <div class="stat-box full"><span>Three-Star Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>
                 `;
             }
 
             const showNext = victory && Number(currentLevel.id) < 5;
             this.els['btn-next-level'].classList.toggle('hidden', !showNext);
             this.els['btn-next-level'].textContent = `Next Level (Level ${Number(currentLevel.id) + 1}) →`;
+            this.els['btn-retry-level'].textContent = '↻ Restart';
+            this.els['btn-retry-level'].className = victory ? 'btn-secondary' : 'btn-primary';
+            this.els['btn-gameover-menu'].textContent = '⌂ Main Menu';
         }
     }
 

@@ -424,27 +424,57 @@
 
     <!-- PAUSE OVERLAY -->
     <section id="screen-pause" class="overlay-screen hidden">
-        <div class="modal-card compact">
+        <div class="modal-card pause-card">
+            <div class="title-eyebrow">COMMAND LINK // <span id="pause-level-label">SECTOR</span></div>
             <h2>SYSTEM PAUSED</h2>
-            <p class="modal-sub">Colony telemetry suspended.</p>
+            <p class="modal-sub">Colony operations suspended. Adjust sound settings or resume command.</p>
+
+            <div class="pause-sound-panel">
+                <div class="pause-sound-head">
+                    <span>🔊 SOUND SETTINGS</span>
+                    <button id="btn-pause-mute-toggle" class="btn-mini accent" title="Quick Mute / Unmute All Audio">Mute</button>
+                </div>
+                <label class="setting-row compact-row">
+                    <span>Master Volume <strong id="pause-master-val">70%</strong></span>
+                    <input id="pause-setting-master" type="range" min="0" max="1" step="0.05" />
+                </label>
+                <label class="setting-row compact-row">
+                    <span>SFX Volume <strong id="pause-sfx-val">85%</strong></span>
+                    <input id="pause-setting-sfx" type="range" min="0" max="1" step="0.05" />
+                </label>
+                <div class="pause-toggles-row">
+                    <label class="pause-check">
+                        <input id="pause-setting-music" type="checkbox" />
+                        <span>Ambient Synth</span>
+                    </label>
+                    <label class="pause-check">
+                        <input id="pause-setting-env-audio" type="checkbox" />
+                        <span>Weather SFX</span>
+                    </label>
+                </div>
+            </div>
+
             <div class="modal-stack">
-                <button id="btn-resume" class="btn-primary">Resume Command</button>
-                <button id="btn-restart-pause" class="btn-secondary">Restart Sector</button>
-                <button id="btn-quit-pause" class="btn-danger">Abort to Sector Select</button>
+                <button id="btn-resume" class="btn-primary">▶ Resume Mission</button>
+                <button id="btn-restart-pause" class="btn-secondary">↻ Restart Level</button>
+                <button id="btn-quit-pause" class="btn-danger">⌂ Main Menu</button>
             </div>
         </div>
     </section>
 
     <!-- VICTORY / GAME OVER OVERLAY -->
     <section id="screen-gameover" class="overlay-screen hidden">
-        <div class="modal-card">
-            <h2 id="gameover-title">COLONY REPORT</h2>
-            <p id="gameover-subtitle" class="modal-sub"></p>
+        <div id="gameover-card" class="modal-card state-card">
+            <div id="gameover-badge" class="state-badge win">MISSION COMPLETED</div>
+            <h2 id="gameover-title">MISSION COMPLETED</h2>
+            <div id="gameover-reason-box" class="reason-callout">
+                <p id="gameover-subtitle" class="modal-sub"></p>
+            </div>
             <div id="gameover-stats" class="stats-grid"></div>
-            <div class="modal-actions">
-                <button id="btn-next-level" class="btn-primary hidden">Next Sector →</button>
-                <button id="btn-retry-level" class="btn-secondary">Replay Sector</button>
-                <button id="btn-gameover-menu" class="btn-secondary">Sector Select</button>
+            <div class="modal-actions state-actions">
+                <button id="btn-next-level" class="btn-primary hidden">Next Level →</button>
+                <button id="btn-retry-level" class="btn-secondary">↻ Restart</button>
+                <button id="btn-gameover-menu" class="btn-secondary">⌂ Main Menu</button>
             </div>
         </div>
     </section>
