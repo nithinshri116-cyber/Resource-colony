@@ -61,6 +61,28 @@
             this.totalWeatherEvents = (levelConfig && levelConfig.weatherSchedule)
                 ? levelConfig.weatherSchedule.filter((p) => p.isEvent).length
                 : 0;
+            this.missionEvents = (levelConfig && levelConfig.missionEvents)
+                ? levelConfig.missionEvents.map((ev) => ({
+                    ...ev,
+                    state: 'pending',
+                    warned: false,
+                    activated: false,
+                    resolved: false,
+                    completed: false,
+                    progFood: 0,
+                    progEnergy: 0
+                }))
+                : [];
+            this.activeMissionEvent = null;
+            this.warningMissionEvent = null;
+            this.missionEventRemaining = 0;
+            this.missionEventWarnIn = Infinity;
+            this.missionEventsResolved = 0;
+            this.missionEventModifiers = {
+                energyProdMult: 1.0,
+                energyConsMult: 1.0,
+                foodProdMult: 1.0
+            };
             this.weatherModifiers = {
                 solarMult: 1.0,
                 foodMult: 1.0,
@@ -334,6 +356,37 @@
         finalizeWeatherSchedule() {
             if (!this.weatherSchedule) return;
             this.eventsSurvived = this.totalWeatherEvents;
+        }
+
+        recordSupplyDelivery(foodGain, energyGain, game) {
+            const ev = this.activeMissionEvent;
+            if (!ev || ev.type !== 'emergency_supply' || ev.completed || !ev.supplyReq) return;
+            const reqF = ev.supplyReq.food || 25;
+            const reqE = ev.supplyReq.energy || 25;
+            ev.progFood = Math.min(reqF, (ev.progFood || 0) + (foodGain || 0));
+            ev.progEnergy = Math.min(reqE, (ev.progEnergy || 0) + (energyGain || 0));
+
+            if (ev.progFood >= reqF && ev.progEnergy >= reqE) {
+                ev.completed = true;
+                ev.state = 'resolved';
+                ev.resolved = true;
+                this.missionEventsResolved += 1;
+                this.activeMissionEvent = null;
+                this.missionEventRemaining = 0;
+                this.missionEventModifiers = { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 };
+
+                if (game) {
+                    game.score += 350;
+                    if (game.colony && game.colony.hub) {
+                        game.colony.hub.hp = Math.min(game.colony.hub.maxHp, game.colony.hub.hp + 90);
+                    }
+                    if (game.colony && game.colony.outpost && game.colony.outpost.established) {
+                        game.colony.outpost.hp = Math.min(game.colony.outpost.maxHp, game.colony.outpost.hp + 90);
+                    }
+                    game.ui.showToast('✅ Emergency Colony Supply Delivered! +350 Score & +90 Colony HP!', 'success');
+                    game.audio.play('upgrade');
+                }
+            }
         }
 
         _createDustStreakPool(count) {
@@ -696,6 +749,64 @@
                 }
             } else {
                 this.stormIntensity = Math.max(0, this.stormIntensity - dt * 0.5);
+            }
+
+            // 3. Scheduled Mission Events (Level 5: Energy Shortage, Food Interruption, Storm, Emergency Supply)
+            if (this.missionEvents && this.missionEvents.length > 0) {
+                const rawElapsed = game.elapsedTime;
+                for (const ev of this.missionEvents) {
+                    if (ev.state === 'resolved') continue;
+                    if (ev.state === 'pending' && rawElapsed >= ev.warnStart && rawElapsed < ev.start) {
+                        ev.state = 'warning';
+                        ev.warned = true;
+                        game.ui.showToast(ev.warnMessage, 'warning');
+                        game.audio.play('weather_warn');
+                    }
+                    if ((ev.state === 'pending' || ev.state === 'warning') && rawElapsed >= ev.start && rawElapsed < ev.end) {
+                        ev.state = 'active';
+                        ev.activated = true;
+                        game.ui.showToast(ev.activeMessage, ev.type === 'energy_shortage' || ev.type === 'emergency_supply' ? 'danger' : 'warning');
+                        if (ev.type !== 'environmental_storm') {
+                            game.audio.play('alarm');
+                        }
+                    }
+                    if (ev.state === 'active' && rawElapsed >= ev.end) {
+                        ev.state = 'resolved';
+                        ev.resolved = true;
+                        this.missionEventsResolved += 1;
+                        if (ev.type === 'emergency_supply' && !ev.completed) {
+                            if (colony.hub && colony.hub.hp > 120) {
+                                colony.hub.hp = Math.max(Math.round(colony.hub.maxHp * 0.15), colony.hub.hp - 55);
+                            }
+                            game.ui.showToast('⚠ Emergency Supply window closed — Colony rationing strain (-55 Hub HP)!', 'warning');
+                            game.audio.play('error');
+                        } else if (ev.type !== 'environmental_storm' && ev.type !== 'emergency_supply') {
+                            game.ui.showToast(
+                                `✅ ${ev.title} resolved — ${ev.type === 'energy_shortage' ? 'Grid power stabilized!' : 'Food production restored!'}`,
+                                'success'
+                            );
+                            game.audio.play('chime');
+                        }
+                    }
+                }
+
+                this.activeMissionEvent = this.missionEvents.find((e) => e.state === 'active') || null;
+                this.warningMissionEvent = this.missionEvents.find((e) => e.state === 'warning') || null;
+                this.missionEventRemaining = this.activeMissionEvent
+                    ? Math.max(0, this.activeMissionEvent.end - rawElapsed)
+                    : 0;
+
+                const nextEv = this.missionEvents.find((e) => e.state === 'warning' || e.state === 'pending');
+                this.missionEventWarnIn = nextEv ? Math.max(0, nextEv.start - rawElapsed) : Infinity;
+
+                const mod = this.activeMissionEvent && this.activeMissionEvent.modifiers;
+                this.missionEventModifiers = mod
+                    ? {
+                        energyProdMult: typeof mod.energyProdMult === 'number' ? mod.energyProdMult : 1.0,
+                        energyConsMult: typeof mod.energyConsMult === 'number' ? mod.energyConsMult : 1.0,
+                        foodProdMult: typeof mod.foodProdMult === 'number' ? mod.foodProdMult : 1.0
+                    }
+                    : { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 };
             }
 
             if (this.meteorTimer !== Infinity) {

@@ -499,8 +499,12 @@
                 let eastPopMax = (this.outpost.basePopMax || 6) + lvBonus * 3;
 
                 const wMod = (game.hazards && game.hazards.weatherModifiers) || { solarMult: 1, foodMult: 1, energyConsMult: 1 };
+                const mMod = (game.hazards && game.hazards.missionEventModifiers) || { energyProdMult: 1, energyConsMult: 1, foodProdMult: 1 };
                 const solarMult = typeof wMod.solarMult === 'number' ? wMod.solarMult : 1.0;
                 const foodMult = typeof wMod.foodMult === 'number' ? wMod.foodMult : 1.0;
+                const evEProdMult = typeof mMod.energyProdMult === 'number' ? mMod.energyProdMult : 1.0;
+                const evEConsMult = typeof mMod.energyConsMult === 'number' ? mMod.energyConsMult : 1.0;
+                const evFProdMult = typeof mMod.foodProdMult === 'number' ? mMod.foodProdMult : 1.0;
 
                 for (const b of this.buildings) {
                     if (b.type === 'outpost' || b.x <= 640) continue;
@@ -529,12 +533,13 @@
                     const cfg = this.resourceSystem.colonyConfig;
                     const stormFactor = Math.max(game.hazards && game.hazards.stormIntensity > 0.25 ? 1.2 : 1.0, wMod.energyConsMult || 1.0);
 
-                    const eCons = (eastEnergyCons + pop * COLONY_RESOURCES.energy.perPopConsumption * cfg.energyConsScale) * stormFactor;
-                    this.outpost.energyRate = eastEnergyProd - eCons;
+                    const eCons = (eastEnergyCons + pop * COLONY_RESOURCES.energy.perPopConsumption * cfg.energyConsScale) * stormFactor * evEConsMult;
+                    const adjEastEnergyProd = eastEnergyProd * evEProdMult;
+                    this.outpost.energyRate = adjEastEnergyProd - eCons;
                     this.outpost.energy = RC.Physics.clamp(this.outpost.energy + this.outpost.energyRate * dt, 0, this.outpost.energyMax);
 
-                    const eastEff = (this.outpost.energy <= 0.1 && eastEnergyProd < eCons) ? 0.45 : 1.0;
-                    const fProd = eastFoodProd * eastEff * foodMult;
+                    const eastEff = (this.outpost.energy <= 0.1 && adjEastEnergyProd < eCons) ? 0.45 : 1.0;
+                    const fProd = eastFoodProd * eastEff * foodMult * evFProdMult;
                     const fCons = pop * COLONY_RESOURCES.food.perPopConsumption * cfg.foodConsScale;
                     this.outpost.foodRate = fProd - fCons;
                     this.outpost.food = RC.Physics.clamp(this.outpost.food + this.outpost.foodRate * dt, 0, this.outpost.foodMax);
@@ -721,6 +726,102 @@
             game.audio.play('pickup');
         }
 
+        _getEmergencySupplyRemaining(game) {
+            const ev = game && game.hazards && game.hazards.activeMissionEvent;
+            if (!ev || ev.type !== 'emergency_supply' || ev.completed || !ev.supplyReq) {
+                return { food: 0, energy: 0 };
+            }
+            return {
+                food: Math.max(0, (ev.supplyReq.food || 25) - (ev.progFood || 0)),
+                energy: Math.max(0, (ev.supplyReq.energy || 25) - (ev.progEnergy || 0))
+            };
+        }
+
+        _depositZoneResources(player, game, isOutpost) {
+            const parts = [];
+            let depositedTotal = 0;
+            const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
+            const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
+            const emRem = this._getEmergencySupplyRemaining(game);
+            const anchor = isOutpost ? this.outpost : this.hub;
+
+            if (player.cargo.biomass > 0) {
+                const freeF = isOutpost
+                    ? Math.max(0, this.outpost.foodMax - this.outpost.food)
+                    : Math.max(0, this.resourceSystem.main.food.max - this.resourceSystem.main.food.current);
+                const maxAcceptFood = Math.max(freeF, emRem.food);
+                const usedBio = Math.min(player.cargo.biomass, maxAcceptFood / fRatio);
+                if (usedBio > 0.1) {
+                    const fg = usedBio * fRatio;
+                    if (freeF > 0.1) {
+                        const tankBio = Math.min(usedBio, freeF / fRatio);
+                        if (isOutpost) {
+                            this.outpost.food = Math.min(this.outpost.foodMax, this.outpost.food + tankBio * fRatio);
+                        } else {
+                            this.addResource('biomass', tankBio);
+                        }
+                    }
+                    player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
+                    depositedTotal += usedBio;
+                    if (!isOutpost && game.tutorialState) game.tutorialState.depositedFood = true;
+                    if (game.deliveryProgress) game.deliveryProgress.food += fg;
+                    if (game.hazards) game.hazards.recordSupplyDelivery(fg, 0, game);
+                    parts.push(`+${Math.round(fg)} Food`);
+                } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
+                    this.transport.lastNoticeTime = game.elapsedTime;
+                    game.resources.addFloatingText(
+                        anchor.x,
+                        anchor.y - 56,
+                        isOutpost ? 'Outpost Food Full! Upgrade!' : 'Main Food Full! Expand or Route East!',
+                        '#fbbf24'
+                    );
+                }
+            }
+
+            if (player.cargo.crystal > 0) {
+                const freeE = isOutpost
+                    ? Math.max(0, this.outpost.energyMax - this.outpost.energy)
+                    : Math.max(0, this.resourceSystem.main.energy.max - this.resourceSystem.main.energy.current);
+                const maxAcceptEnergy = Math.max(freeE, emRem.energy);
+                const usedCry = Math.min(player.cargo.crystal, maxAcceptEnergy / eRatio);
+                if (usedCry > 0.1) {
+                    const eg = usedCry * eRatio;
+                    if (freeE > 0.1) {
+                        const tankCry = Math.min(usedCry, freeE / eRatio);
+                        if (isOutpost) {
+                            this.outpost.energy = Math.min(this.outpost.energyMax, this.outpost.energy + tankCry * eRatio);
+                        } else {
+                            this.addResource('crystal', tankCry);
+                        }
+                    }
+                    player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
+                    depositedTotal += usedCry;
+                    if (!isOutpost && game.tutorialState) game.tutorialState.depositedEnergy = true;
+                    if (game.deliveryProgress) game.deliveryProgress.energy += eg;
+                    if (game.hazards) game.hazards.recordSupplyDelivery(0, eg, game);
+                    parts.push(`+${Math.round(eg)} Energy`);
+                } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
+                    this.transport.lastNoticeTime = game.elapsedTime;
+                    game.resources.addFloatingText(
+                        anchor.x,
+                        anchor.y - 56,
+                        isOutpost ? 'Outpost Energy Full! Upgrade!' : 'Main Energy Full! Expand or Route East!',
+                        '#fbbf24'
+                    );
+                }
+            }
+
+            if (player.cargo.ore > 0) {
+                const oreAmt = player.cargo.ore;
+                this.addResource('ore', oreAmt);
+                player.cargo.ore = 0;
+                depositedTotal += oreAmt;
+                parts.push(`+${Math.round(oreAmt)} Ore`);
+            }
+
+            return { parts, depositedTotal };
+        }
+
         depositFromPlayer(player, game, target = 'hub') {
             if (!player) return false;
             if (target === 'outpost') {
@@ -729,52 +830,10 @@
                     this.establishOutpost(game);
                     return false;
                 }
-                const total = player.getCargoTotal();
-                if (total <= 0) return false;
-
-                const parts = [];
-                let depositedAny = 0;
-                const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
-                const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
-
-                if (player.cargo.biomass > 0) {
-                    const freeF = Math.max(0, this.outpost.foodMax - this.outpost.food);
-                    const usedBio = Math.min(player.cargo.biomass, freeF / fRatio);
-                    if (usedBio > 0.1) {
-                        const fg = usedBio * fRatio;
-                        this.outpost.food = Math.min(this.outpost.foodMax, this.outpost.food + fg);
-                        player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
-                        depositedAny += usedBio;
-                        if (game.deliveryProgress) game.deliveryProgress.food += fg;
-                        parts.push(`+${Math.round(fg)} Food`);
-                    } else {
-                        game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Food Full! Upgrade!', '#fbbf24');
-                    }
-                }
-                if (player.cargo.crystal > 0) {
-                    const freeE = Math.max(0, this.outpost.energyMax - this.outpost.energy);
-                    const usedCry = Math.min(player.cargo.crystal, freeE / eRatio);
-                    if (usedCry > 0.1) {
-                        const eg = usedCry * eRatio;
-                        this.outpost.energy = Math.min(this.outpost.energyMax, this.outpost.energy + eg);
-                        player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
-                        depositedAny += usedCry;
-                        if (game.deliveryProgress) game.deliveryProgress.energy += eg;
-                        parts.push(`+${Math.round(eg)} Energy`);
-                    } else {
-                        game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Energy Full! Upgrade!', '#fbbf24');
-                    }
-                }
-                if (player.cargo.ore > 0) {
-                    const oreAmt = player.cargo.ore;
-                    this.addResource('ore', oreAmt);
-                    player.cargo.ore = 0;
-                    depositedAny += oreAmt;
-                    parts.push(`+${Math.round(oreAmt)} Ore`);
-                }
-
-                if (depositedAny > 0) {
-                    game.score += Math.round(depositedAny * 2.5);
+                if (player.getCargoTotal() <= 0) return false;
+                const { parts, depositedTotal } = this._depositZoneResources(player, game, true);
+                if (depositedTotal > 0) {
+                    game.score += Math.round(depositedTotal * 2.5);
                     this.outpost.depositFlash = 0.55;
                     game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#34d399', 14, 125);
                     game.resources.addFloatingText(this.outpost.x, this.outpost.y - 44, `Outpost: ${parts.join(' ')}`, '#6ee7b7');
@@ -786,55 +845,8 @@
             }
 
             if (!this.hub) return false;
-            const total = player.getCargoTotal();
-            if (total <= 0) return false;
-
-            const parts = [];
-            let depositedTotal = 0;
-            const { food, energy } = this.resourceSystem.main;
-            const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
-            const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
-
-            if (player.cargo.biomass > 0) {
-                const freeF = Math.max(0, food.max - food.current);
-                const usedBio = Math.min(player.cargo.biomass, freeF / fRatio);
-                if (usedBio > 0.1) {
-                    this.addResource('biomass', usedBio);
-                    player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
-                    depositedTotal += usedBio;
-                    if (game.tutorialState) game.tutorialState.depositedFood = true;
-                    const fg = usedBio * fRatio;
-                    if (game.deliveryProgress) game.deliveryProgress.food += fg;
-                    parts.push(`+${Math.round(fg)} Food`);
-                } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
-                    this.transport.lastNoticeTime = game.elapsedTime;
-                    game.resources.addFloatingText(this.hub.x, this.hub.y - 56, 'Main Food Full! Expand or Route East!', '#fbbf24');
-                }
-            }
-            if (player.cargo.crystal > 0) {
-                const freeE = Math.max(0, energy.max - energy.current);
-                const usedCry = Math.min(player.cargo.crystal, freeE / eRatio);
-                if (usedCry > 0.1) {
-                    this.addResource('crystal', usedCry);
-                    player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
-                    depositedTotal += usedCry;
-                    if (game.tutorialState) game.tutorialState.depositedEnergy = true;
-                    const eg = usedCry * eRatio;
-                    if (game.deliveryProgress) game.deliveryProgress.energy += eg;
-                    parts.push(`+${Math.round(eg)} Energy`);
-                } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
-                    this.transport.lastNoticeTime = game.elapsedTime;
-                    game.resources.addFloatingText(this.hub.x, this.hub.y - 56, 'Main Energy Full! Expand or Route East!', '#fbbf24');
-                }
-            }
-            if (player.cargo.ore > 0) {
-                const oreAmt = player.cargo.ore;
-                this.addResource('ore', oreAmt);
-                player.cargo.ore = 0;
-                depositedTotal += oreAmt;
-                parts.push(`+${Math.round(oreAmt)} Ore`);
-            }
-
+            if (player.getCargoTotal() <= 0) return false;
+            const { parts, depositedTotal } = this._depositZoneResources(player, game, false);
             if (depositedTotal > 0) {
                 game.score += Math.round(depositedTotal * 2);
                 this.depositFlash = 0.55;

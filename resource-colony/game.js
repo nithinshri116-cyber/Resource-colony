@@ -28,8 +28,9 @@
             this.sprites = {};
             this._loadSprites();
 
-            this.state = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+            this.state = 'menu'; // 'menu' | 'playing' | 'completing' | 'paused' | 'gameover'
             this.currentLevel = null;
+            this.completionSequence = null;
             this.obstacles = [];
             this.craters = [];
             this.fissures = [];
@@ -139,6 +140,16 @@
                     return;
                 }
 
+                if (this.state === 'completing' && this.completionSequence && this.completionSequence.timer >= 1.2) {
+                    if (e.code === 'Space' || e.code === 'Enter') {
+                        e.preventDefault();
+                        const seq = this.completionSequence;
+                        this.completionSequence = null;
+                        this._finishGame(true, seq.reason);
+                        return;
+                    }
+                }
+
                 if (this.state !== 'playing') return;
 
                 if (e.code === 'Space' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
@@ -210,6 +221,12 @@
 
             this.canvas.addEventListener('mousedown', (e) => {
                 this.audio.unlock();
+                if (this.state === 'completing' && this.completionSequence && this.completionSequence.timer >= 1.2) {
+                    const seq = this.completionSequence;
+                    this.completionSequence = null;
+                    this._finishGame(true, seq.reason);
+                    return;
+                }
                 if (this.state !== 'playing') return;
                 this._setPointerFromClient(e.clientX, e.clientY);
 
@@ -347,6 +364,7 @@
             this.hazards.reset(levelConfig);
 
             this.buildMode = null;
+            this.completionSequence = null;
             this.score = 0;
             this.kills = 0;
             this.elapsedTime = 0;
@@ -434,6 +452,9 @@
             if (this.state === 'playing') {
                 this.handleInput(dt);
                 this.update(dt);
+                this.render(dt);
+            } else if (this.state === 'completing') {
+                this.updateCompletionSequence(dt);
                 this.render(dt);
             } else if (this.state === 'paused' || this.state === 'gameover') {
                 this.render(0);
@@ -589,7 +610,9 @@
 
                     if (outReady && targetsMet && mainOk && outOk && eventsOk) {
                         this.score += Math.round((food.current + out.food) * 4 + (energy.current + out.energy) * 3 + (population.current + out.pop) * 55 + this.hazards.eventsSurvived * 150);
-                        this._finishGame(true, `Ultimate Colony Survival complete! Delivered ${t.food} Food & ${t.energy} Energy, survived ${this.hazards.eventsSurvived} storms, and kept both zones alive until 00:00!`);
+                        this._startCompletionSequence(
+                            `Ultimate Colony Survival complete! Delivered ${t.food} Food & ${t.energy} Energy, survived ${this.hazards.eventsSurvived} scheduled crises, and kept both zones alive until 00:00!`
+                        );
                     } else {
                         const misses = [];
                         if (!outReady) misses.push('Secondary Outpost not activated');
@@ -650,6 +673,67 @@
 
         render(dt) {
             this._render(dt);
+        }
+
+        _startCompletionSequence(reason) {
+            this.state = 'completing';
+            this.buildMode = null;
+            this.completionSequence = {
+                timer: 0,
+                duration: 4.0,
+                stage: 1,
+                reason
+            };
+            this.audio.play('upgrade');
+            if (this.colony.hub) {
+                this.resources.spawnBurst(this.colony.hub.x, this.colony.hub.y, '#38bdf8', 32, 220, 4.8);
+                this.resources.addFloatingText(this.colony.hub.x, this.colony.hub.y - 52, 'MAIN BASE SECURED!', '#67e8f9');
+            }
+            if (this.colony.outpost) {
+                this.resources.spawnBurst(this.colony.outpost.x, this.colony.outpost.y, '#34d399', 32, 220, 4.8);
+                this.resources.addFloatingText(this.colony.outpost.x, this.colony.outpost.y - 52, 'OUTPOST SECURED!', '#6ee7b7');
+            }
+            this.ui.showToast('✨ ALL OBJECTIVES ACHIEVED — INITIATING FINAL STABILIZATION!', 'success');
+            this.ui.updateHUD();
+        }
+
+        updateCompletionSequence(dt) {
+            const seq = this.completionSequence;
+            if (!seq) return;
+            seq.timer += dt;
+            this.elapsedTime += dt;
+            this.resources.updateTimers(dt, this);
+            if (this.hazards) {
+                this.hazards.stormIntensity = Math.max(0, this.hazards.stormIntensity - dt * 0.85);
+            }
+            this.cycleTime = 0;
+            this.isNight = false;
+
+            if (seq.stage === 1 && seq.timer >= 1.25) {
+                seq.stage = 2;
+                this.audio.play('chime');
+                if (this.colony.hub && this.colony.outpost) {
+                    const midX = (this.colony.hub.x + this.colony.outpost.x) * 0.5;
+                    const midY = (this.colony.hub.y + this.colony.outpost.y) * 0.5;
+                    this.resources.spawnBurst(midX, midY, '#fde047', 36, 260, 5.0);
+                    this.resources.addFloatingText(midX, midY - 24, 'DUAL-ZONE LINK LOCKED!', '#fde047');
+                }
+            } else if (seq.stage === 2 && seq.timer >= 2.6) {
+                seq.stage = 3;
+                this.audio.play('pickup');
+                if (this.colony.hub) {
+                    this.resources.spawnBurst(this.colony.hub.x, this.colony.hub.y, '#fde047', 26, 190, 4.2);
+                }
+                if (this.colony.outpost) {
+                    this.resources.spawnBurst(this.colony.outpost.x, this.colony.outpost.y, '#fde047', 26, 190, 4.2);
+                }
+            }
+
+            if (seq.timer >= seq.duration) {
+                const reason = seq.reason;
+                this.completionSequence = null;
+                this._finishGame(true, reason);
+            }
         }
 
         _finishGame(victory, reason) {
@@ -733,6 +817,90 @@
 
             // 10. Toxic Dust Storm Screen Overlay (1280x720 logical space)
             this.hazards.renderStormOverlay(ctx, WIDTH, HEIGHT, dt);
+
+            // 11. Final Mission Completion Cinematic Overlay (Level 5 Victory Sequence)
+            if (this.state === 'completing' && this.completionSequence) {
+                this._renderCompletionSequence(ctx, WIDTH, HEIGHT);
+            }
+        }
+
+        _renderCompletionSequence(ctx, w, h) {
+            const seq = this.completionSequence;
+            if (!seq) return;
+            const prog = RC.Physics.clamp(seq.timer / seq.duration, 0, 1);
+
+            ctx.save();
+            if (this.colony.hub && this.colony.outpost) {
+                const hx = this.colony.hub.x;
+                const hy = this.colony.hub.y;
+                const ox = this.colony.outpost.x;
+                const oy = this.colony.outpost.y;
+
+                const beamAlpha = Math.sin(Math.min(1, prog * 2) * Math.PI * 0.5) * 0.85;
+                const grad = ctx.createLinearGradient(hx, hy, ox, oy);
+                grad.addColorStop(0, `rgba(56, 189, 248, ${beamAlpha})`);
+                grad.addColorStop(0.5, `rgba(253, 224, 71, ${beamAlpha})`);
+                grad.addColorStop(1, `rgba(52, 211, 153, ${beamAlpha})`);
+
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 4 + Math.sin(seq.timer * 10) * 1.5;
+                ctx.beginPath();
+                ctx.moveTo(hx, hy);
+                ctx.lineTo(ox, oy);
+                ctx.stroke();
+
+                for (const pt of [{ x: hx, y: hy, col: '56, 189, 248' }, { x: ox, y: oy, col: '52, 211, 153' }]) {
+                    const ringR = 45 + ((seq.timer * 140) % 210);
+                    const ringA = Math.max(0, 0.7 - (ringR - 45) / 210);
+                    ctx.strokeStyle = `rgba(${pt.col}, ${ringA})`;
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(pt.x, pt.y, ringR, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            }
+
+            if (prog > 0.78) {
+                const fade = (prog - 0.78) / 0.22;
+                ctx.fillStyle = `rgba(254, 240, 138, ${fade * 0.28})`;
+                ctx.fillRect(0, 0, w, h);
+            }
+
+            const bw = 580;
+            const bh = 96;
+            const bx = (w - bw) * 0.5;
+            const by = h * 0.22 - bh * 0.5;
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.86)';
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+            ctx.lineWidth = 2.5;
+            ctx.beginPath();
+            if (ctx.roundRect) ctx.roundRect(bx, by, bw, bh, 14);
+            else ctx.rect(bx, by, bw, bh);
+            ctx.fill();
+            ctx.stroke();
+
+            const stageLabel = seq.stage === 1
+                ? 'PHASE 1/3 · BOTH COLONIES SECURED'
+                : seq.stage === 2
+                    ? 'PHASE 2/3 · POWER & SUPPLY CORRIDORS LINKED'
+                    : 'PHASE 3/3 · MISSION ACCOMPLISHED — COLONY SAVED!';
+            ctx.textAlign = 'center';
+            ctx.font = '800 13px "Segoe UI", system-ui, sans-serif';
+            ctx.fillStyle = '#fde047';
+            ctx.fillText(stageLabel, w * 0.5, by + 30);
+
+            ctx.font = '900 22px "Segoe UI", system-ui, sans-serif';
+            ctx.fillStyle = '#6ee7b7';
+            ctx.fillText('ULTIMATE COLONY SURVIVAL COMPLETE', w * 0.5, by + 59);
+
+            ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
+            ctx.fillStyle = '#cbd5e1';
+            ctx.fillText(
+                seq.timer >= 1.2 ? 'Finalizing Colony Telemetry Report... (Click or Press Space to continue)' : 'Stabilizing dual-zone infrastructure...',
+                w * 0.5,
+                by + 81
+            );
+            ctx.restore();
         }
 
         _renderTerrain(ctx, theme, time) {

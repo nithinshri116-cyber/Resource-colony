@@ -443,8 +443,12 @@
             const { BUILDINGS, COLONY_RESOURCES } = RC.CONFIG;
             const { food, energy, population } = this.main;
             const wMod = (hazards && hazards.weatherModifiers) || { solarMult: 1, foodMult: 1, energyConsMult: 1 };
+            const mMod = (hazards && hazards.missionEventModifiers) || { energyProdMult: 1, energyConsMult: 1, foodProdMult: 1 };
             const solarMult = typeof wMod.solarMult === 'number' ? wMod.solarMult : 1.0;
             const foodWeatherMult = typeof wMod.foodMult === 'number' ? wMod.foodMult : 1.0;
+            const eventEnergyProdMult = typeof mMod.energyProdMult === 'number' ? mMod.energyProdMult : 1.0;
+            const eventEnergyConsMult = typeof mMod.energyConsMult === 'number' ? mMod.energyConsMult : 1.0;
+            const eventFoodProdMult = typeof mMod.foodProdMult === 'number' ? mMod.foodProdMult : 1.0;
             this.solarEfficiency = solarMult;
             this.foodWeatherEfficiency = foodWeatherMult;
 
@@ -507,7 +511,8 @@
             const baseStormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
             const stormFactor = Math.max(baseStormFactor, wMod.energyConsMult || 1.0);
             const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption * this.colonyConfig.energyConsScale;
-            const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor * rampFactor;
+            const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor * eventEnergyConsMult * rampFactor;
+            energyProd *= eventEnergyProdMult;
 
             energy.productionRate = energyProd;
             energy.consumptionRate = totalEnergyCons;
@@ -523,7 +528,7 @@
                 : 1.0;
 
             // 4. Calculate Food production & consumption (Food supports population survival)
-            const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency * foodWeatherMult;
+            const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency * foodWeatherMult * eventFoodProdMult;
             const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption * this.colonyConfig.foodConsScale * rampFactor;
 
             food.productionRate = effectiveFoodProd;

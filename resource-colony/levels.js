@@ -215,13 +215,76 @@
             waves: 0,
             firstWaveDelay: 999,
             weatherSchedule: [
-                { start: 0, end: 22, state: 'clear', label: 'Crisis Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: false },
-                { start: 22, end: 46, state: 'sandstorm', label: 'Sandstorm Front', shortLabel: 'SANDSTORM', solarMult: 0.48, foodMult: 0.62, visibilityDim: 0.42, energyConsMult: 1.16, stormTarget: 0.72, wearRate: 0.0, isEvent: true, isRecovery: false },
-                { start: 46, end: 64, state: 'recovery', label: 'Recovery Window', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
-                { start: 64, end: 90, state: 'extreme_weather', label: 'Extreme Weather Crisis', shortLabel: 'EXTREME', solarMult: 0.30, foodMult: 0.45, visibilityDim: 0.62, energyConsMult: 1.28, stormTarget: 1.0, wearRate: 0.45, isEvent: true, isRecovery: false },
-                { start: 90, end: 110, state: 'recovery', label: 'Post-Storm Recovery', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
-                { start: 110, end: 136, state: 'extreme_weather', label: 'Final Superstorm Surge', shortLabel: 'EXTREME', solarMult: 0.34, foodMult: 0.48, visibilityDim: 0.58, energyConsMult: 1.24, stormTarget: 0.94, wearRate: 0.35, isEvent: true, isRecovery: false },
-                { start: 136, end: 150, state: 'recovery', label: 'Final Survival Hold', shortLabel: 'FINAL HOLD', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.94, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true }
+                { start: 0, end: 45, state: 'clear', label: 'Prep & Grid Phase', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: false },
+                { start: 45, end: 66, state: 'sandstorm', label: 'Sandstorm Front', shortLabel: 'SANDSTORM', solarMult: 0.48, foodMult: 0.65, visibilityDim: 0.42, energyConsMult: 1.15, stormTarget: 0.72, wearRate: 0.0, isEvent: true, isRecovery: false },
+                { start: 66, end: 75, state: 'recovery', label: 'Post-Storm Recovery', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 75, end: 93, state: 'clear', label: 'Clear Atmospheric Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: false },
+                { start: 93, end: 129, state: 'recovery', label: 'Harvest & Supply Window', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 129, end: 145, state: 'extreme_weather', label: 'Final Superstorm Surge', shortLabel: 'EXTREME', solarMult: 0.34, foodMult: 0.48, visibilityDim: 0.58, energyConsMult: 1.24, stormTarget: 0.94, wearRate: 0.35, isEvent: true, isRecovery: false },
+                { start: 145, end: 150, state: 'recovery', label: 'Final Survival Hold', shortLabel: 'FINAL HOLD', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.94, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true }
+            ],
+            missionEvents: [
+                {
+                    id: 'ev_energy_shortage',
+                    type: 'energy_shortage',
+                    title: 'Energy Shortage Surge',
+                    shortLabel: 'GRID SURGE',
+                    warnStart: 10,
+                    start: 16,
+                    end: 36,
+                    warnMessage: '⚡ ENERGY SHORTAGE WARNING (6s): Grid instability will raise power draw +25% & trim grid output -28% for 20s!',
+                    activeMessage: '⚡ ENERGY SHORTAGE ACTIVE (20s): Grid draw +25%, output -28% — deliver Crystal or add Solar/Reactors!',
+                    modifiers: { energyProdMult: 0.72, energyConsMult: 1.25, foodProdMult: 1.0 }
+                },
+                {
+                    id: 'ev_storm_front',
+                    type: 'environmental_storm',
+                    title: 'Environmental Sandstorm',
+                    shortLabel: 'STORM',
+                    warnStart: 39,
+                    start: 45,
+                    end: 66,
+                    warnMessage: '🌪 ENVIRONMENTAL STORM (6s): Sandstorm Front arriving for 21s — deposit cargo & stabilize reserves!',
+                    activeMessage: '🌪 ENVIRONMENTAL STORM (21s): Solar -52%, Crop -35%, visibility reduced — guard both bases!',
+                    modifiers: { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 }
+                },
+                {
+                    id: 'ev_food_interruption',
+                    type: 'food_interruption',
+                    title: 'Food Production Interruption',
+                    shortLabel: 'CROP LOCK',
+                    warnStart: 69,
+                    start: 75,
+                    end: 93,
+                    warnMessage: '🌾 FOOD INTERRUPTION WARNING (6s): Bio-filter flush will cut passive Food production -60% for 18s!',
+                    activeMessage: '🌾 FOOD PRODUCTION INTERRUPTED (18s): Passive Food -60% — harvest Biomass directly & shuttle to Outpost!',
+                    modifiers: { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 0.40 }
+                },
+                {
+                    id: 'ev_emergency_supply',
+                    type: 'emergency_supply',
+                    title: 'Emergency Supply Order',
+                    shortLabel: 'SUPPLY REQ',
+                    warnStart: 96,
+                    start: 102,
+                    end: 122,
+                    warnMessage: '📦 EMERGENCY COLONY SUPPLY (6s): Command needs +25 Food & +25 Energy delivered within 20s!',
+                    activeMessage: '📦 EMERGENCY SUPPLY ACTIVE (20s): Deliver +25 Food & +25 Energy to Main or Outpost (+350 Score & +HP)!',
+                    supplyReq: { food: 25, energy: 25 },
+                    modifiers: { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 }
+                },
+                {
+                    id: 'ev_final_superstorm',
+                    type: 'environmental_storm',
+                    title: 'Final Superstorm Surge',
+                    shortLabel: 'SUPERSTORM',
+                    warnStart: 124,
+                    start: 129,
+                    end: 145,
+                    warnMessage: '⛈ FINAL SUPERSTORM (5s): Extreme weather arriving for 16s — make final deliveries & brace!',
+                    activeMessage: '⛈ FINAL SUPERSTORM ACTIVE (16s): Extreme Solar & Crop drop — hold both zones until 150s!',
+                    modifiers: { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 }
+                }
             ],
             startingResources: { ore: 100, crystal: 40, biomass: 28 },
             colonyConfig: {
