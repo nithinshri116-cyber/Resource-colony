@@ -139,15 +139,11 @@
             });
         }
 
-        update(dt, player, colony, game) {
-            const { Physics, CONFIG } = RC;
-
-            // Update nodes flash
+        updateTimers(dt, game) {
             for (const node of this.nodes) {
                 if (node.hitFlash > 0) node.hitFlash = Math.max(0, node.hitFlash - dt);
             }
 
-            // Respawn depleted nodes in clear spots so maps never soft-lock
             for (let i = this.respawnQueue.length - 1; i >= 0; i--) {
                 this.respawnQueue[i].timer -= dt;
                 if (this.respawnQueue[i].timer <= 0) {
@@ -159,7 +155,31 @@
                 }
             }
 
-            // Update pickups (damping + magnet pull toward player)
+            for (let i = this.particles.length - 1; i >= 0; i--) {
+                const pt = this.particles[i];
+                pt.life -= dt;
+                if (pt.life <= 0) {
+                    this.particles.splice(i, 1);
+                    continue;
+                }
+                pt.x += pt.vx * dt;
+                pt.y += pt.vy * dt;
+                pt.vx *= Math.pow(0.15, dt);
+                pt.vy *= Math.pow(0.15, dt);
+            }
+
+            for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+                const ft = this.floatingTexts[i];
+                ft.life -= dt;
+                ft.y -= 28 * dt;
+                if (ft.life <= 0) {
+                    this.floatingTexts.splice(i, 1);
+                }
+            }
+        }
+
+        updatePickups(dt, player) {
+            const { Physics, CONFIG } = RC;
             const magnetR = CONFIG.PLAYER.PICKUP_MAGNET_RADIUS;
             for (let i = this.pickups.length - 1; i >= 0; i--) {
                 const p = this.pickups[i];
@@ -179,46 +199,15 @@
                 p.x += p.vx * dt;
                 p.y += p.vy * dt;
 
-                if (d < player.radius + p.radius + 6) {
-                    const stored = player.addCargo(p.type, p.amount);
-                    if (stored > 0) {
-                        game.storage.incrementStats({ totalResourcesMined: stored });
-                        const cfg = CONFIG.RESOURCES[p.type];
-                        this.addFloatingText(p.x, p.y - 10, `+${Math.round(stored)} Cargo`, cfg.color);
-                        game.audio.play('pickup');
-                        this.pickups.splice(i, 1);
-                        continue;
-                    }
-                }
-
                 if (p.life <= 0) {
                     this.pickups.splice(i, 1);
                 }
             }
+        }
 
-            // Update particles
-            for (let i = this.particles.length - 1; i >= 0; i--) {
-                const pt = this.particles[i];
-                pt.life -= dt;
-                if (pt.life <= 0) {
-                    this.particles.splice(i, 1);
-                    continue;
-                }
-                pt.x += pt.vx * dt;
-                pt.y += pt.vy * dt;
-                pt.vx *= Math.pow(0.15, dt);
-                pt.vy *= Math.pow(0.15, dt);
-            }
-
-            // Update floating texts
-            for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
-                const ft = this.floatingTexts[i];
-                ft.life -= dt;
-                ft.y -= 28 * dt;
-                if (ft.life <= 0) {
-                    this.floatingTexts.splice(i, 1);
-                }
-            }
+        update(dt, player, colony, game) {
+            this.updateTimers(dt, game);
+            this.updatePickups(dt, player);
         }
 
         render(ctx, sprites, time) {

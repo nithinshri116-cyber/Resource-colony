@@ -192,10 +192,10 @@
             });
         }
 
-        update(dt, game) {
+        updateTimers(dt, game) {
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
-            // 1. Wave State Machine
+            // 1. Wave State Machine & Spawn Timers
             if (this.waveState === 'prep') {
                 this.waveTimer -= dt;
                 if (this.waveTimer <= 0) {
@@ -220,8 +220,7 @@
                 }
             }
 
-            // 2. Environmental Hazards
-            // Toxic Dust Storm
+            // 2. Environmental Hazard Timers (Dust Storm, Meteors, Seismic Vents)
             if (this.stormDuration > 0) {
                 this.stormDuration -= dt;
                 this.stormIntensity = Math.min(1, this.stormIntensity + dt * 0.6);
@@ -240,7 +239,6 @@
                 }
             }
 
-            // Meteor Shower
             if (this.meteorTimer !== Infinity) {
                 this.meteorTimer -= dt;
                 if (this.meteorTimer <= 0) {
@@ -255,7 +253,6 @@
                 const m = this.meteors[i];
                 m.timer -= dt;
                 if (m.timer <= 0) {
-                    // Impact!
                     game.audio.play('explosion');
                     game.addScreenShake(7);
                     game.resources.spawnBurst(m.x, m.y, '#f97316', 24, 190, 4.5);
@@ -273,13 +270,11 @@
                             this.damageEnemy(e, m.damage * 1.4, game);
                         }
                     }
-                    // Risk-reward bonus ore/crystal drop
                     game.resources.spawnPickup(Math.random() < 0.4 ? 'crystal' : 'ore', m.x, m.y, 10);
                     this.meteors.splice(i, 1);
                 }
             }
 
-            // Seismic Acid Vents
             if (this.ventTimer !== Infinity) {
                 this.ventTimer -= dt;
                 if (this.ventTimer <= 0) {
@@ -307,8 +302,12 @@
                     }
                 }
             }
+        }
 
-            // 3. Update Enemies AI
+        updateEntities(dt, game) {
+            const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
+
+            // Update Enemies AI & kinematics (collisions resolved in Physics.resolveAllCollisions)
             for (const e of this.enemies) {
                 if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
                 if (e.slowTimer > 0) e.slowTimer = Math.max(0, e.slowTimer - dt);
@@ -352,19 +351,9 @@
 
                 e.x += e.vx * dt;
                 e.y += e.vy * dt;
-
-                Physics.clampToWorld(e, RC.CONFIG.WORLD.WIDTH, RC.CONFIG.WORLD.HEIGHT);
-                for (const obs of game.obstacles) {
-                    Physics.resolveCircleCircle(e, obs, true);
-                }
-                for (const b of colony.buildings) {
-                    Physics.resolveCircleCircle(e, b, true);
-                }
             }
 
-            Physics.separateGroup(this.enemies, 0.95);
-
-            // 4. Update Enemy Projectiles
+            // Advance Enemy Projectiles
             for (let i = this.enemyProjectiles.length - 1; i >= 0; i--) {
                 const p = this.enemyProjectiles[i];
                 p.life -= dt;
@@ -372,27 +361,13 @@
                 p.y += p.vy * dt;
                 if (p.life <= 0) {
                     this.enemyProjectiles.splice(i, 1);
-                    continue;
-                }
-
-                if (Physics.dist(p.x, p.y, player.x, player.y) < p.radius + player.radius) {
-                    player.takeDamage(p.damage, game);
-                    this.enemyProjectiles.splice(i, 1);
-                    continue;
-                }
-
-                let hitBld = false;
-                for (const b of [...colony.buildings]) {
-                    if (Physics.dist(p.x, p.y, b.x, b.y) < p.radius + b.radius) {
-                        colony.damageBuilding(b, p.damage, game);
-                        hitBld = true;
-                        break;
-                    }
-                }
-                if (hitBld) {
-                    this.enemyProjectiles.splice(i, 1);
                 }
             }
+        }
+
+        update(dt, game) {
+            this.updateTimers(dt, game);
+            this.updateEntities(dt, game);
         }
 
         _pickTarget(enemy, player, colony) {

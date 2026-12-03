@@ -46,6 +46,17 @@
 
             this.cargo = { ore: 0, crystal: 0, biomass: 0 };
             this.cargoCapacity = 45;
+
+            this.intent = {
+                moveX: 0,
+                moveY: 0,
+                aimX: x,
+                aimY: y - 40,
+                wantsMine: false,
+                wantsRepair: false,
+                primaryFire: false,
+                altFire: false
+            };
         }
 
         getCargoTotal() {
@@ -127,17 +138,7 @@
             game.resources.spawnBurst(this.x, this.y, '#f43f5e', 6, 110);
         }
 
-        update(dt, input, game) {
-            const cfg = RC.CONFIG.PLAYER;
-            const { Physics, CONFIG } = RC;
-            const suitMult = 1 + (this.suitLevel - 1) * 0.16;
-
-            if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
-            if (this.weaponCooldown > 0) this.weaponCooldown = Math.max(0, this.weaponCooldown - dt);
-            if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
-            if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
-
-            // 1. Smooth Movement (WASD + Arrow keys + optional mobile touch joystick)
+        handleInput(dt, input, game) {
             let mx = input.touchMoveX || 0;
             let my = input.touchMoveY || 0;
             if (input.keys['KeyW'] || input.keys['ArrowUp']) my -= 1;
@@ -145,11 +146,38 @@
             if (input.keys['KeyA'] || input.keys['ArrowLeft']) mx -= 1;
             if (input.keys['KeyD'] || input.keys['ArrowRight']) mx += 1;
 
+            this.intent.moveX = mx;
+            this.intent.moveY = my;
+            this.intent.aimX = input.mouseWorldX;
+            this.intent.aimY = input.mouseWorldY;
+            this.intent.wantsMine = Boolean(input.keys['KeyE'] || input.touchMine);
+            this.intent.wantsRepair = Boolean(input.keys['KeyR'] || input.touchRepair);
+            this.intent.primaryFire = Boolean(input.mouseDown && !game.buildMode);
+            this.intent.altFire = Boolean((input.rightMouseDown || input.touchFire) && !game.buildMode);
+        }
+
+        updateTimers(dt) {
+            if (this.dashCooldown > 0) this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+            if (this.weaponCooldown > 0) this.weaponCooldown = Math.max(0, this.weaponCooldown - dt);
+            if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+            if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+
+            for (let i = this.tireTracks.length - 1; i >= 0; i--) {
+                this.tireTracks[i].life -= dt;
+                if (this.tireTracks[i].life <= 0) this.tireTracks.splice(i, 1);
+            }
+        }
+
+        updateMotion(dt, game) {
+            const cfg = RC.CONFIG.PLAYER;
+            const { Physics } = RC;
+            const { moveX: mx, moveY: my, aimX, aimY } = this.intent;
+
             const prevX = this.x;
             const prevY = this.y;
 
             if (this.dashTimer > 0) {
-                this.dashTimer -= dt;
+                this.dashTimer = Math.max(0, this.dashTimer - dt);
                 this.vx = this.dashDirX * cfg.DASH_SPEED;
                 this.vy = this.dashDirY * cfg.DASH_SPEED;
                 if (Math.random() < 0.75) {
@@ -164,7 +192,6 @@
                 this.vx = Physics.lerp(this.vx, nx * spd, accelBlend);
                 this.vy = Physics.lerp(this.vy, ny * spd, accelBlend);
 
-                // Smoothly rotate rover chassis toward travel direction (shortest angular path)
                 const targetBodyAngle = Math.atan2(ny, nx);
                 const diff = Math.atan2(Math.sin(targetBodyAngle - this.bodyAngle), Math.cos(targetBodyAngle - this.bodyAngle));
                 this.bodyAngle += diff * Math.min(1, dt * 14);
@@ -182,26 +209,11 @@
             this.y += this.vy * dt;
 
             // Smooth turret/tool aim towards cursor world coords
-            const aimAngle = Physics.angle(this.x, this.y, input.mouseWorldX, input.mouseWorldY);
+            const aimAngle = Physics.angle(this.x, this.y, aimX, aimY);
             const aimDiff = Math.atan2(Math.sin(aimAngle - this.angle), Math.cos(aimAngle - this.angle));
             this.angle += aimDiff * Math.min(1, dt * 24);
 
-            // Multi-pass solid collision resolution against obstacles, buildings, and resource nodes,
-            // followed by strict playable-map clamping so the rover never leaves the arena.
-            for (let pass = 0; pass < 2; pass++) {
-                for (const obs of game.obstacles) {
-                    Physics.resolveCircleCircle(this, obs, true);
-                }
-                for (const b of game.colony.buildings) {
-                    Physics.resolveCircleCircle(this, b, true);
-                }
-                for (const node of game.resources.nodes) {
-                    Physics.resolveCircleCircle(this, node, true);
-                }
-                Physics.clampToWorld(this, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 10);
-            }
-
-            // Advance sprite tread animation & spawn subtle tire wake tracks from actual distance moved
+            // Advance sprite tread animation & tire wake tracks
             const movedDist = Math.hypot(this.x - prevX, this.y - prevY);
             if (movedDist > 0.2) {
                 this.treadPhase += movedDist * 0.22;
@@ -217,12 +229,79 @@
                     if (this.tireTracks.length > 36) this.tireTracks.splice(0, this.tireTracks.length - 36);
                 }
             }
-            for (let i = this.tireTracks.length - 1; i >= 0; i--) {
-                this.tireTracks[i].life -= dt;
-                if (this.tireTracks[i].life <= 0) this.tireTracks.splice(i, 1);
+
+            // Advance player projectiles (collisions resolved separately in Physics.resolveAllCollisions)
+            for (let i = this.projectiles.length - 1; i >= 0; i--) {
+                const p = this.projectiles[i];
+                p.life -= dt;
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+                if (p.life <= 0) {
+                    this.projectiles.splice(i, 1);
+                }
+            }
+        }
+
+        interactWithResources(dt, game) {
+            const cfg = RC.CONFIG.PLAYER;
+            const { Physics, CONFIG } = RC;
+            const suitMult = 1 + (this.suitLevel - 1) * 0.16;
+            const { wantsMine, primaryFire, wantsRepair, aimX, aimY } = this.intent;
+
+            // Collect nearby resource pickups
+            for (let i = game.resources.pickups.length - 1; i >= 0; i--) {
+                const p = game.resources.pickups[i];
+                const d = Physics.dist(p.x, p.y, this.x, this.y);
+                if (d < this.radius + p.radius + 6) {
+                    const stored = this.addCargo(p.type, p.amount);
+                    if (stored > 0) {
+                        game.storage.incrementStats({ totalResourcesMined: stored });
+                        const rCfg = CONFIG.RESOURCES[p.type];
+                        game.resources.addFloatingText(p.x, p.y - 10, `+${Math.round(stored)} Cargo`, rCfg.color);
+                        game.audio.play('pickup');
+                        game.resources.pickups.splice(i, 1);
+                    }
+                }
             }
 
-            // 2. Oxygen & Life Support
+            this.activeBeam = null;
+            this._isMiningThisFrame = false;
+
+            const enemyUnderCursor = game.hazards.enemies.find(
+                (e) => Physics.dist(aimX, aimY, e.x, e.y) <= e.radius + 26
+            );
+            const hoverDamagedBld = this._findDamagedBuildingNear(aimX, aimY, 44, game.colony.buildings);
+            const nearestDamagedBld = this._findDamagedBuildingNear(this.x, this.y, cfg.REPAIR_RANGE, game.colony.buildings);
+            const wantsRepairNow = wantsRepair || (primaryFire && ((hoverDamagedBld && Physics.dist(this.x, this.y, hoverDamagedBld.x, hoverDamagedBld.y) <= cfg.REPAIR_RANGE + hoverDamagedBld.radius) || false) && !enemyUnderCursor);
+            if (wantsRepairNow && (hoverDamagedBld || nearestDamagedBld)) return;
+
+            const hoverNode = this._findNodeNear(aimX, aimY, 44, game.resources.nodes);
+            const nearestNode = this._findNodeNear(this.x, this.y, cfg.MINE_RANGE, game.resources.nodes);
+            const mineTarget = (hoverNode && Physics.dist(this.x, this.y, hoverNode.x, hoverNode.y) <= cfg.MINE_RANGE + hoverNode.radius)
+                ? hoverNode
+                : (wantsMine ? nearestNode : null);
+
+            if ((wantsMine || (primaryFire && mineTarget && !enemyUnderCursor)) && mineTarget) {
+                const nodeCfg = CONFIG.RESOURCES[mineTarget.type];
+                this.activeBeam = { type: 'mine', x2: mineTarget.x, y2: mineTarget.y, color: nodeCfg.color };
+                this._isMiningThisFrame = true;
+                this.mineTickTimer += dt;
+                if (this.mineTickTimer >= 0.22) {
+                    this.mineTickTimer = 0;
+                    const amt = cfg.MINE_RATE * suitMult * 0.22;
+                    game.resources.harvestNode(mineTarget, amt, 'player', game, false);
+                    game.audio.play('mine');
+                }
+            }
+        }
+
+        interactWithColony(dt, game) {
+            const cfg = RC.CONFIG.PLAYER;
+            const { Physics } = RC;
+            const suitMult = 1 + (this.suitLevel - 1) * 0.16;
+            const { wantsRepair, primaryFire, altFire, aimX, aimY } = this.intent;
+
+            // 1. Oxygen Safe-Zone Interaction
             this.inOxygenZone = game.colony.isPointInOxygen(this.x, this.y);
             if (this.inOxygenZone) {
                 this.o2 = Math.min(this.maxO2, this.o2 + cfg.O2_REFILL_RATE * dt);
@@ -240,93 +319,45 @@
                 }
             }
 
-            // 3. Contextual Actions (Mining, Repairing, Shooting)
-            this.activeBeam = null;
+            // 2. Colony Base Resource Deposit Point Interaction
+            if (game.colony.hub && this.getCargoTotal() > 0) {
+                const dHub = Physics.dist(this.x, this.y, game.colony.hub.x, game.colony.hub.y);
+                if (dHub <= game.colony.depositRadius) {
+                    game.colony.depositFromPlayer(this, game);
+                }
+            }
 
-            const wantsMine = input.keys['KeyE'] || input.touchMine;
-            const wantsRepair = input.keys['KeyR'] || input.touchRepair;
-            const primaryFire = input.mouseDown && !game.buildMode;
-            const altFire = (input.rightMouseDown || input.touchFire) && !game.buildMode;
-
-            // Check hovered node or nearest node in range
-            const hoverNode = this._findNodeNear(input.mouseWorldX, input.mouseWorldY, 44, game.resources.nodes);
-            const nearestNode = this._findNodeNear(this.x, this.y, cfg.MINE_RANGE, game.resources.nodes);
-            const mineTarget = (hoverNode && Physics.dist(this.x, this.y, hoverNode.x, hoverNode.y) <= cfg.MINE_RANGE + hoverNode.radius)
-                ? hoverNode
-                : (wantsMine ? nearestNode : null);
-
-            const hoverDamagedBld = this._findDamagedBuildingNear(input.mouseWorldX, input.mouseWorldY, 44, game.colony.buildings);
+            // 3. Colony Structure Repair & Pulse Blaster Actions
+            const hoverDamagedBld = this._findDamagedBuildingNear(aimX, aimY, 44, game.colony.buildings);
             const nearestDamagedBld = this._findDamagedBuildingNear(this.x, this.y, cfg.REPAIR_RANGE, game.colony.buildings);
             const repairTarget = (hoverDamagedBld && Physics.dist(this.x, this.y, hoverDamagedBld.x, hoverDamagedBld.y) <= cfg.REPAIR_RANGE + hoverDamagedBld.radius)
                 ? hoverDamagedBld
                 : (wantsRepair ? nearestDamagedBld : null);
 
             const enemyUnderCursor = game.hazards.enemies.find(
-                (e) => Physics.dist(input.mouseWorldX, input.mouseWorldY, e.x, e.y) <= e.radius + 26
+                (e) => Physics.dist(aimX, aimY, e.x, e.y) <= e.radius + 26
             );
 
-            if (wantsRepair || (primaryFire && repairTarget && !enemyUnderCursor)) {
-                if (repairTarget) {
-                    const heal = cfg.REPAIR_RATE * suitMult * dt;
-                    repairTarget.hp = Math.min(repairTarget.maxHp, repairTarget.hp + heal);
-                    this.activeBeam = { type: 'repair', x2: repairTarget.x, y2: repairTarget.y, color: '#34d399' };
-                }
-            } else if (wantsMine || (primaryFire && mineTarget && !enemyUnderCursor)) {
-                if (mineTarget) {
-                    const nodeCfg = CONFIG.RESOURCES[mineTarget.type];
-                    this.activeBeam = { type: 'mine', x2: mineTarget.x, y2: mineTarget.y, color: nodeCfg.color };
-                    this.mineTickTimer += dt;
-                    if (this.mineTickTimer >= 0.22) {
-                        this.mineTickTimer = 0;
-                        const amt = cfg.MINE_RATE * suitMult * 0.22;
-                        game.resources.harvestNode(mineTarget, amt, 'player', game, false);
-                        game.audio.play('mine');
-                    }
-                }
-            } else if ((primaryFire || altFire) && this.weaponCooldown <= 0) {
+            if (!this._isMiningThisFrame && (wantsRepair || (primaryFire && repairTarget && !enemyUnderCursor)) && repairTarget) {
+                const heal = cfg.REPAIR_RATE * suitMult * dt;
+                repairTarget.hp = Math.min(repairTarget.maxHp, repairTarget.hp + heal);
+                this.activeBeam = { type: 'repair', x2: repairTarget.x, y2: repairTarget.y, color: '#34d399' };
+            } else if (!this._isMiningThisFrame && (primaryFire || altFire) && this.weaponCooldown <= 0) {
                 this._fireBlaster(suitMult, game);
             }
 
             if (altFire && this.activeBeam && this.weaponCooldown <= 0) {
                 this._fireBlaster(suitMult, game);
             }
+        }
 
-            // 4. Update Player Projectiles
-            for (let i = this.projectiles.length - 1; i >= 0; i--) {
-                const p = this.projectiles[i];
-                p.life -= dt;
-                p.x += p.vx * dt;
-                p.y += p.vy * dt;
-                if (p.life <= 0) {
-                    this.projectiles.splice(i, 1);
-                    continue;
-                }
-
-                let hit = false;
-                for (const obs of game.obstacles) {
-                    if (Physics.dist(p.x, p.y, obs.x, obs.y) < obs.radius + p.radius) {
-                        game.resources.spawnBurst(p.x, p.y, '#38bdf8', 4, 70);
-                        hit = true;
-                        break;
-                    }
-                }
-                if (hit) {
-                    this.projectiles.splice(i, 1);
-                    continue;
-                }
-
-                for (const enemy of game.hazards.enemies) {
-                    if (Physics.dist(p.x, p.y, enemy.x, enemy.y) < enemy.radius + p.radius) {
-                        game.hazards.damageEnemy(enemy, p.damage, game, 1.1, p.vx, p.vy);
-                        game.resources.spawnBurst(p.x, p.y, '#67e8f9', 5, 95);
-                        hit = true;
-                        break;
-                    }
-                }
-                if (hit) {
-                    this.projectiles.splice(i, 1);
-                }
-            }
+        update(dt, input, game) {
+            this.handleInput(dt, input, game);
+            this.updateTimers(dt);
+            this.updateMotion(dt, game);
+            RC.Physics.resolveAllCollisions(game);
+            this.interactWithResources(dt, game);
+            this.interactWithColony(dt, game);
         }
 
         _fireBlaster(suitMult, game) {

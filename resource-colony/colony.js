@@ -271,14 +271,6 @@
                 if (b.buildAnim > 0) b.buildAnim = Math.max(0, b.buildAnim - dt);
             }
 
-            // Check Rover Resource Deposit at Colony Base (Command Hub)
-            if (this.hub && player && player.getCargoTotal() > 0) {
-                const dHub = RC.Physics.dist(player.x, player.y, this.hub.x, this.hub.y);
-                if (dHub <= this.depositRadius) {
-                    this.depositFromPlayer(player, game);
-                }
-            }
-
             const energyState = this.resourceSystem.main.energy;
             this.powerSupply = Math.round(energyState.productionRate * 10) / 10;
             this.powerDemand = Math.round(energyState.consumptionRate * 10) / 10;
@@ -369,7 +361,7 @@
                 }
             }
 
-            // 3. Update Turret Projectiles
+            // 3. Advance Turret Projectiles (collisions resolved in Physics.resolveAllCollisions)
             for (let i = this.projectiles.length - 1; i >= 0; i--) {
                 const proj = this.projectiles[i];
                 proj.life -= dt;
@@ -377,34 +369,6 @@
                 proj.y += proj.vy * dt;
 
                 if (proj.life <= 0) {
-                    this.projectiles.splice(i, 1);
-                    continue;
-                }
-
-                // Hit obstacle?
-                let hit = false;
-                for (const obs of game.obstacles) {
-                    if (RC.Physics.dist(proj.x, proj.y, obs.x, obs.y) < obs.radius + proj.radius) {
-                        game.resources.spawnBurst(proj.x, proj.y, proj.color, 4, 65);
-                        hit = true;
-                        break;
-                    }
-                }
-                if (hit) {
-                    this.projectiles.splice(i, 1);
-                    continue;
-                }
-
-                // Hit enemy?
-                for (const enemy of enemies) {
-                    if (RC.Physics.dist(proj.x, proj.y, enemy.x, enemy.y) < enemy.radius + proj.radius) {
-                        game.hazards.damageEnemy(enemy, proj.damage, game, 1.0, proj.vx, proj.vy);
-                        game.resources.spawnBurst(proj.x, proj.y, proj.color, 5, 90);
-                        hit = true;
-                        break;
-                    }
-                }
-                if (hit) {
                     this.projectiles.splice(i, 1);
                 }
             }

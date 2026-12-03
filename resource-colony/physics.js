@@ -33,6 +33,23 @@
             return this.distSq(a.x, a.y, b.x, b.y) < r * r;
         },
 
+        rectOverlap(a, b) {
+            return (
+                Math.abs(a.x - b.x) < (a.w + b.w) * 0.5 &&
+                Math.abs(a.y - b.y) < (a.h + b.h) * 0.5
+            );
+        },
+
+        circleRectOverlap(circle, rect) {
+            const halfW = rect.w * 0.5;
+            const halfH = rect.h * 0.5;
+            const closestX = this.clamp(circle.x, rect.x - halfW, rect.x + halfW);
+            const closestY = this.clamp(circle.y, rect.y - halfH, rect.y + halfH);
+            const dx = circle.x - closestX;
+            const dy = circle.y - closestY;
+            return dx * dx + dy * dy < circle.radius * circle.radius;
+        },
+
         resolveCircleCircle(mover, obstacle, pushMoverOnly = true) {
             const dx = mover.x - obstacle.x;
             const dy = mover.y - obstacle.y;
@@ -114,6 +131,94 @@
                         b.x += nx * push;
                         b.y += ny * push;
                     }
+                }
+            }
+        },
+
+        resolveAllCollisions(game) {
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+            const { player, colony, hazards, resources, obstacles } = game;
+
+            // 1. Player-to-obstacle, Player-to-colony-building, Player-to-resource-node, & map bounds
+            for (let pass = 0; pass < 2; pass++) {
+                for (const obs of obstacles) {
+                    this.resolveCircleCircle(player, obs, true);
+                }
+                for (const b of colony.buildings) {
+                    this.resolveCircleCircle(player, b, true);
+                }
+                for (const node of resources.nodes) {
+                    this.resolveCircleCircle(player, node, true);
+                }
+                this.clampToWorld(player, WIDTH, HEIGHT, 10);
+            }
+
+            // 2. Enemy-to-obstacle, Enemy-to-building, World bounds & Enemy separation
+            for (const e of hazards.enemies) {
+                this.clampToWorld(e, WIDTH, HEIGHT, 6);
+                for (const obs of obstacles) {
+                    this.resolveCircleCircle(e, obs, true);
+                }
+                for (const b of colony.buildings) {
+                    this.resolveCircleCircle(e, b, true);
+                }
+            }
+            this.separateGroup(hazards.enemies, 0.95);
+
+            // 3. Player projectile collisions (vs obstacles & enemies)
+            this._resolveFriendlyProjectiles(player.projectiles, '#38bdf8', '#67e8f9', game);
+
+            // 4. Colony turret projectile collisions (vs obstacles & enemies)
+            this._resolveFriendlyProjectiles(colony.projectiles, null, null, game);
+
+            // 5. Enemy projectile collisions (vs player & colony buildings)
+            for (let i = hazards.enemyProjectiles.length - 1; i >= 0; i--) {
+                const p = hazards.enemyProjectiles[i];
+                if (this.circleOverlap(p, player)) {
+                    player.takeDamage(p.damage, game);
+                    hazards.enemyProjectiles.splice(i, 1);
+                    continue;
+                }
+                let hitBld = false;
+                for (const b of [...colony.buildings]) {
+                    if (this.circleOverlap(p, b)) {
+                        colony.damageBuilding(b, p.damage, game);
+                        hitBld = true;
+                        break;
+                    }
+                }
+                if (hitBld) {
+                    hazards.enemyProjectiles.splice(i, 1);
+                }
+            }
+        },
+
+        _resolveFriendlyProjectiles(list, obsBurstColor, enemyBurstColor, game) {
+            const { obstacles, hazards, resources } = game;
+            for (let i = list.length - 1; i >= 0; i--) {
+                const p = list[i];
+                let hit = false;
+                for (const obs of obstacles) {
+                    if (this.circleOverlap(p, obs)) {
+                        resources.spawnBurst(p.x, p.y, obsBurstColor || p.color, 4, 65);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) {
+                    list.splice(i, 1);
+                    continue;
+                }
+                for (const enemy of hazards.enemies) {
+                    if (this.circleOverlap(p, enemy)) {
+                        hazards.damageEnemy(enemy, p.damage, game, 1.05, p.vx, p.vy);
+                        resources.spawnBurst(p.x, p.y, enemyBurstColor || p.color, 5, 90);
+                        hit = true;
+                        break;
+                    }
+                }
+                if (hit) {
+                    list.splice(i, 1);
                 }
             }
         }
