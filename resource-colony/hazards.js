@@ -18,9 +18,12 @@
             this.vents = [];
             this.movingHazards = [];
             this.blockedRoutes = [];
+            this.zoneInterruptions = [];
             this.pathShiftTimer = 12;
-            this.routeCycleTimer = 4;
+            this.routeCycleTimer = 3.5;
             this.routePairIndex = 0;
+            this.interruptCycleTimer = 10.5;
+            this.interruptZoneIndex = 0;
 
             this.waveNumber = 0;
             this.maxWaves = levelConfig ? levelConfig.waves : 5;
@@ -43,16 +46,40 @@
             }
         }
 
+        _isSafeHazardPoint(x, y, hubX, hubY, minHubDist = 175) {
+            const distHub = RC.Physics.dist(x, y, hubX, hubY);
+            const distPlayerSpawn = RC.Physics.dist(x, y, hubX, hubY + 86);
+            return distHub >= minHubDist && distPlayerSpawn >= 90;
+        }
+
+        isZoneInterruptedAt(x, y) {
+            if (!this.zoneInterruptions || this.zoneInterruptions.length === 0) return null;
+            for (const zi of this.zoneInterruptions) {
+                if (zi.state === 'interrupted' && RC.Physics.dist(x, y, zi.x, zi.y) <= zi.radius + 15) {
+                    return zi;
+                }
+            }
+            return null;
+        }
+
         _initDynamicHazards() {
-            const { WIDTH } = RC.CONFIG.WORLD;
-            this.movingHazards = [
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+            const hubX = WIDTH * 0.5;
+            const hubY = HEIGHT * 0.49;
+
+            const rawMoving = [
                 {
                     x: 380,
                     y: 220,
+                    baseX: 380,
+                    baseY: 220,
                     radius: 21,
-                    speed: 122,
-                    damage: 16,
+                    speed: 118,
+                    damage: 15,
                     spin: 0,
+                    pulsePhase: 0,
+                    pattern: 'patrol',
+                    trail: [],
                     activePathIdx: 0,
                     waypointIdx: 1,
                     paths: [
@@ -63,10 +90,15 @@
                 {
                     x: WIDTH - 380,
                     y: 480,
+                    baseX: WIDTH - 380,
+                    baseY: 480,
                     radius: 21,
-                    speed: 122,
-                    damage: 16,
+                    speed: 118,
+                    damage: 15,
                     spin: 1.5,
+                    pulsePhase: 1.2,
+                    pattern: 'patrol',
+                    trail: [],
                     activePathIdx: 0,
                     waypointIdx: 1,
                     paths: [
@@ -76,30 +108,54 @@
                 },
                 {
                     x: 475,
-                    y: 195,
+                    y: 155,
+                    baseX: 475,
+                    baseY: 155,
                     radius: 19,
-                    speed: 135,
-                    damage: 15,
+                    speed: 132,
+                    damage: 14,
                     spin: 3.1,
+                    pulsePhase: 2.4,
+                    pattern: 'oscillate',
+                    oscPhase: 0,
+                    ampY: 22,
+                    freq: 2.2,
+                    trail: [],
                     activePathIdx: 0,
                     waypointIdx: 1,
                     paths: [
-                        [{ x: 475, y: 195 }, { x: WIDTH - 475, y: 195 }],
-                        [{ x: 475, y: 520 }, { x: WIDTH - 475, y: 520 }]
+                        [{ x: 475, y: 155 }, { x: WIDTH - 475, y: 155 }],
+                        [{ x: 475, y: 560 }, { x: WIDTH - 475, y: 560 }]
                     ]
                 }
             ];
 
+            // Enforce safe spawn/patrol buffer away from Colony Hub and Player initial spawn
+            this.movingHazards = rawMoving.filter((mh) => {
+                if (!this._isSafeHazardPoint(mh.x, mh.y, hubX, hubY, 175)) return false;
+                return mh.paths.every((p) => p.every((pt) => this._isSafeHazardPoint(pt.x, pt.y, hubX, hubY, 175)));
+            });
+
             // Pairs of alternating temporary blocked routes (at least 1 lane always stays open)
-            this.blockedRoutes = [
+            const rawRoutes = [
                 { id: 'west_upper', pair: 0, x: 380, y: 185, w: 56, h: 120, state: 'open', timer: 0 },
                 { id: 'east_lower', pair: 0, x: WIDTH - 380, y: 525, w: 56, h: 120, state: 'open', timer: 0 },
                 { id: 'west_lower', pair: 1, x: 380, y: 530, w: 56, h: 112, state: 'open', timer: 0 },
                 { id: 'east_upper', pair: 1, x: WIDTH - 380, y: 185, w: 56, h: 112, state: 'open', timer: 0 }
             ];
+            this.blockedRoutes = rawRoutes.filter((br) => this._isSafeHazardPoint(br.x, br.y, hubX, hubY, 175));
+
+            // Alternating temporary resource zone interruptions (never both target zones at once)
+            this.zoneInterruptions = [
+                { id: 'food_target_nw', label: 'Food Target Zone', x: 190, y: 225, radius: 112, state: 'clear', timer: 0 },
+                { id: 'energy_target_se', label: 'Energy Target Zone', x: WIDTH - 190, y: 485, radius: 112, state: 'clear', timer: 0 }
+            ];
+
             this.pathShiftTimer = 12;
             this.routeCycleTimer = 3.5;
             this.routePairIndex = 0;
+            this.interruptCycleTimer = 10.5;
+            this.interruptZoneIndex = 0;
         }
 
         _createDustStreakPool(count) {
@@ -307,6 +363,41 @@
                         }
                     }
                 }
+
+                // Alternating temporary resource zone interruptions
+                if (this.zoneInterruptions.length > 0) {
+                    const anyActive = this.zoneInterruptions.some((z) => z.state !== 'clear');
+                    if (!anyActive) {
+                        this.interruptCycleTimer -= dt;
+                        if (this.interruptCycleTimer <= 0) {
+                            this.interruptCycleTimer = 14.5;
+                            const zi = this.zoneInterruptions[this.interruptZoneIndex];
+                            this.interruptZoneIndex = (this.interruptZoneIndex + 1) % this.zoneInterruptions.length;
+                            zi.state = 'warning';
+                            zi.timer = 3.0;
+                            game.ui.showToast(`⚡ ${zi.label} hazard surge in 3s — switch target!`, 'warning');
+                        }
+                    }
+
+                    for (const zi of this.zoneInterruptions) {
+                        if (zi.state === 'warning') {
+                            zi.timer -= dt;
+                            if (zi.timer <= 0) {
+                                zi.state = 'interrupted';
+                                zi.timer = 5.5;
+                                game.ui.showToast(`⛔ ${zi.label} temporarily interrupted — harvest the other target!`, 'warning');
+                            }
+                        } else if (zi.state === 'interrupted') {
+                            zi.timer -= dt;
+                            if (zi.timer <= 0) {
+                                zi.state = 'clear';
+                                zi.timer = 0;
+                                game.ui.showToast(`✅ ${zi.label} cleared for harvesting.`, 'info');
+                                game.audio.play('chime');
+                            }
+                        }
+                    }
+                }
             }
 
             if (this.levelConfig && this.levelConfig.noWaves) return;
@@ -425,27 +516,40 @@
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
             // Update Moving Environmental Obstacles / Patrol Hazards
+            // Collision & knockback against the player are resolved centrally in Physics.resolveAllCollisions
             if (this.movingHazards.length > 0) {
                 for (const mh of this.movingHazards) {
                     mh.spin += dt * 4.5;
+                    mh.pulsePhase = (mh.pulsePhase || 0) + dt * 5.0;
+                    if (!mh.trail) mh.trail = [];
+                    mh.trail.unshift({ x: mh.x, y: mh.y });
+                    if (mh.trail.length > 7) mh.trail.pop();
+
                     const path = mh.paths[mh.activePathIdx];
                     const target = path[mh.waypointIdx];
-                    const d = Physics.dist(mh.x, mh.y, target.x, target.y);
-                    if (d < 8) {
-                        mh.waypointIdx = (mh.waypointIdx + 1) % path.length;
-                    } else {
-                        const ang = Physics.angle(mh.x, mh.y, target.x, target.y);
-                        mh.x += Math.cos(ang) * mh.speed * dt;
-                        mh.y += Math.sin(ang) * mh.speed * dt;
-                    }
 
-                    // Player collision with moving hazard obstacle
-                    if (Physics.circleOverlap(mh, player)) {
-                        player.takeDamage(mh.damage, game);
-                        const kbAng = Physics.angle(mh.x, mh.y, player.x, player.y);
-                        player.vx += Math.cos(kbAng) * 260;
-                        player.vy += Math.sin(kbAng) * 260;
-                        Physics.resolveCircleCircle(player, mh, true);
+                    if (mh.pattern === 'oscillate') {
+                        if (mh.baseX === undefined) { mh.baseX = mh.x; mh.baseY = mh.y; }
+                        const d = RC.Physics.dist(mh.baseX, mh.baseY, target.x, target.y);
+                        if (d < 8) {
+                            mh.waypointIdx = (mh.waypointIdx + 1) % path.length;
+                        } else {
+                            const ang = RC.Physics.angle(mh.baseX, mh.baseY, target.x, target.y);
+                            mh.baseX += Math.cos(ang) * mh.speed * dt;
+                            mh.baseY += Math.sin(ang) * mh.speed * dt;
+                        }
+                        mh.oscPhase = (mh.oscPhase || 0) + dt * (mh.freq || 2.2);
+                        mh.x = mh.baseX;
+                        mh.y = mh.baseY + Math.sin(mh.oscPhase) * (mh.ampY || 22);
+                    } else {
+                        const d = RC.Physics.dist(mh.x, mh.y, target.x, target.y);
+                        if (d < 8) {
+                            mh.waypointIdx = (mh.waypointIdx + 1) % path.length;
+                        } else {
+                            const ang = RC.Physics.angle(mh.x, mh.y, target.x, target.y);
+                            mh.x += Math.cos(ang) * mh.speed * dt;
+                            mh.y += Math.sin(ang) * mh.speed * dt;
+                        }
                     }
                 }
             }
@@ -541,24 +645,79 @@
         }
 
         renderGroundHazards(ctx, time) {
-            // Dynamic hazard patrol paths & temporary blocked route barriers
+            // Dynamic hazard patrol paths & upcoming path-shift preview
             if (this.movingHazards.length > 0) {
                 ctx.save();
-                ctx.strokeStyle = 'rgba(249, 115, 22, 0.25)';
-                ctx.lineWidth = 2;
-                ctx.setLineDash([7, 7]);
+                const shiftSoon = this.pathShiftTimer <= 2.6;
                 for (const mh of this.movingHazards) {
                     const path = mh.paths[mh.activePathIdx];
-                    if (path.length < 2) continue;
-                    ctx.beginPath();
-                    path.forEach((pt, idx) => {
-                        if (idx === 0) ctx.moveTo(pt.x, pt.y);
-                        else ctx.lineTo(pt.x, pt.y);
-                    });
-                    ctx.closePath();
-                    ctx.stroke();
+                    if (path.length >= 2) {
+                        ctx.strokeStyle = 'rgba(249, 115, 22, 0.28)';
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([7, 7]);
+                        ctx.beginPath();
+                        path.forEach((pt, idx) => {
+                            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                            else ctx.lineTo(pt.x, pt.y);
+                        });
+                        if (path.length > 2) ctx.closePath();
+                        ctx.stroke();
+                    }
+
+                    // Preview next patrol path before shifting
+                    if (shiftSoon && mh.paths.length > 1) {
+                        const nextPath = mh.paths[(mh.activePathIdx + 1) % mh.paths.length];
+                        const alpha = 0.25 + Math.abs(Math.sin(time * 8)) * 0.4;
+                        ctx.strokeStyle = `rgba(250, 204, 21, ${alpha})`;
+                        ctx.lineWidth = 2;
+                        ctx.setLineDash([4, 6]);
+                        ctx.beginPath();
+                        nextPath.forEach((pt, idx) => {
+                            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                            else ctx.lineTo(pt.x, pt.y);
+                        });
+                        if (nextPath.length > 2) ctx.closePath();
+                        ctx.stroke();
+                    }
                 }
                 ctx.setLineDash([]);
+                ctx.restore();
+            }
+
+            // Temporary resource zone interruption overlays
+            for (const zi of this.zoneInterruptions) {
+                if (zi.state === 'clear') continue;
+                ctx.save();
+                if (zi.state === 'warning') {
+                    const blink = 0.35 + Math.sin(time * 12) * 0.25;
+                    ctx.fillStyle = `rgba(245, 158, 11, ${blink * 0.22})`;
+                    ctx.strokeStyle = '#fbbf24';
+                    ctx.lineWidth = 2.5;
+                    ctx.setLineDash([8, 6]);
+                    ctx.beginPath();
+                    ctx.arc(zi.x, zi.y, zi.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillText(`SURGE IN ${zi.timer.toFixed(1)}s`, zi.x, zi.y - zi.radius + 18);
+                } else if (zi.state === 'interrupted') {
+                    ctx.fillStyle = 'rgba(190, 18, 60, 0.22)';
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    ctx.arc(zi.x, zi.y, zi.radius, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.font = '800 11px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fecdd3';
+                    ctx.fillText(`COLLECTION PAUSED (${zi.timer.toFixed(1)}s)`, zi.x, zi.y - zi.radius + 18);
+                }
                 ctx.restore();
             }
 
@@ -579,7 +738,7 @@
                     ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
                     ctx.textAlign = 'center';
                     ctx.fillStyle = '#fde68a';
-                    ctx.fillText('BLOCKING...', br.x, br.y + 3);
+                    ctx.fillText(`BLOCK ${br.timer.toFixed(1)}s`, br.x, br.y + 3);
                 } else if (br.state === 'blocked') {
                     ctx.fillStyle = 'rgba(159, 18, 57, 0.65)';
                     ctx.strokeStyle = '#f43f5e';
@@ -589,7 +748,7 @@
                     ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
                     ctx.textAlign = 'center';
                     ctx.fillStyle = '#fecdd3';
-                    ctx.fillText('BLOCKED', br.x, br.y + 3);
+                    ctx.fillText(`BLOCKED ${br.timer.toFixed(1)}s`, br.x, br.y + 3);
                 }
                 ctx.restore();
             }
@@ -640,21 +799,51 @@
 
         renderEnemies(ctx, sprites) {
             // Moving environmental obstacle hazards (Level 2+)
+            const shiftSoon = this.pathShiftTimer <= 2.6;
             for (const mh of this.movingHazards) {
+                // Animated motion trail
+                if (mh.trail && mh.trail.length > 1) {
+                    ctx.save();
+                    for (let i = 1; i < mh.trail.length; i++) {
+                        const tp = mh.trail[i];
+                        const fade = (1 - i / mh.trail.length) * 0.32;
+                        const tr = mh.radius * (1 - i / (mh.trail.length + 2));
+                        ctx.fillStyle = `rgba(249, 115, 22, ${fade})`;
+                        ctx.beginPath();
+                        ctx.arc(tp.x, tp.y, tr, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                    ctx.restore();
+                }
+
                 ctx.save();
                 ctx.translate(mh.x, mh.y);
 
-                const g = ctx.createRadialGradient(0, 0, 4, 0, 0, mh.radius + 12);
-                g.addColorStop(0, 'rgba(249, 115, 22, 0.42)');
+                const pulse = 1 + Math.sin(mh.pulsePhase || 0) * 0.14;
+                const glowR = (mh.radius + 14) * pulse;
+                const g = ctx.createRadialGradient(0, 0, 4, 0, 0, glowR);
+                g.addColorStop(0, shiftSoon ? 'rgba(250, 204, 21, 0.55)' : 'rgba(249, 115, 22, 0.45)');
                 g.addColorStop(1, 'rgba(249, 115, 22, 0)');
                 ctx.fillStyle = g;
                 ctx.beginPath();
-                ctx.arc(0, 0, mh.radius + 12, 0, Math.PI * 2);
+                ctx.arc(0, 0, glowR, 0, Math.PI * 2);
                 ctx.fill();
 
+                if (shiftSoon) {
+                    ctx.strokeStyle = '#fde047';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([4, 4]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, mh.radius + 9, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Outer rotating rotor
+                ctx.save();
                 ctx.rotate(mh.spin);
                 ctx.fillStyle = '#431407';
-                ctx.strokeStyle = '#fb923c';
+                ctx.strokeStyle = shiftSoon ? '#fde047' : '#fb923c';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
                 for (let i = 0; i < 8; i++) {
@@ -668,11 +857,29 @@
                 ctx.closePath();
                 ctx.fill();
                 ctx.stroke();
+                ctx.restore();
+
+                // Counter-rotating inner ring
+                ctx.save();
+                ctx.rotate(-mh.spin * 1.4);
+                ctx.strokeStyle = '#fed7aa';
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.arc(0, 0, mh.radius * 0.46, 0, Math.PI * 1.35);
+                ctx.stroke();
+                ctx.restore();
 
                 ctx.fillStyle = '#fde047';
                 ctx.beginPath();
-                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.arc(0, 0, 5.5 + Math.sin((mh.pulsePhase || 0) * 1.5) * 1.2, 0, Math.PI * 2);
                 ctx.fill();
+
+                if (shiftSoon) {
+                    ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fef08a';
+                    ctx.fillText(`SHIFT ${this.pathShiftTimer.toFixed(1)}s`, 0, -mh.radius - 13);
+                }
                 ctx.restore();
             }
 

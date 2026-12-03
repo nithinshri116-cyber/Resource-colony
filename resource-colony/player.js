@@ -128,14 +128,14 @@
             return true;
         }
 
-        takeDamage(amount, game) {
+        takeDamage(amount, game, invulnDuration = 0.28) {
             if (this.invulnTimer > 0) return;
             this.hp = Math.max(0, this.hp - amount);
-            this.hitFlash = 0.18;
-            this.invulnTimer = 0.25;
+            this.hitFlash = 0.20;
+            this.invulnTimer = invulnDuration;
             game.audio.play('hit');
-            game.addScreenShake(4);
-            game.resources.spawnBurst(this.x, this.y, '#f43f5e', 6, 110);
+            game.addScreenShake(4.5);
+            game.resources.spawnBurst(this.x, this.y, '#f43f5e', 7, 120);
         }
 
         handleInput(dt, input, game) {
@@ -283,6 +283,16 @@
                 : (wantsMine ? nearestNode : null);
 
             if ((wantsMine || (primaryFire && mineTarget && !enemyUnderCursor)) && mineTarget) {
+                const interrupted = game.hazards && game.hazards.isZoneInterruptedAt(mineTarget.x, mineTarget.y);
+                if (interrupted) {
+                    this.activeBeam = { type: 'mine', x2: mineTarget.x, y2: mineTarget.y, color: '#fb7185' };
+                    if (this.mineTickTimer <= 0) {
+                        this.mineTickTimer = 0.85;
+                        game.resources.addFloatingText(mineTarget.x, mineTarget.y - 24, 'Zone Interrupted — Switch Target!', '#fda4af');
+                        game.audio.play('error');
+                    }
+                    return;
+                }
                 const nodeCfg = CONFIG.RESOURCES[mineTarget.type];
                 this.activeBeam = { type: 'mine', x2: mineTarget.x, y2: mineTarget.y, color: nodeCfg.color };
                 this._isMiningThisFrame = true;

@@ -160,6 +160,20 @@
                 this.clampToWorld(player, WIDTH, HEIGHT, 10);
             }
 
+            // 1b. Player-to-Moving-Hazard collision detection & knockback response
+            if (hazards && hazards.movingHazards) {
+                for (const mh of hazards.movingHazards) {
+                    if (this.circleOverlap(player, mh)) {
+                        this.resolveCircleCircle(player, mh, true);
+                        const kbAng = this.angle(mh.x, mh.y, player.x, player.y);
+                        player.vx = Math.cos(kbAng) * 285;
+                        player.vy = Math.sin(kbAng) * 285;
+                        player.takeDamage(mh.damage, game, 0.7);
+                        this.clampToWorld(player, WIDTH, HEIGHT, 10);
+                    }
+                }
+            }
+
             // 2. Enemy-to-obstacle, Enemy-to-building, World bounds & Enemy separation
             for (const e of hazards.enemies) {
                 this.clampToWorld(e, WIDTH, HEIGHT, 6);
