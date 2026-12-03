@@ -19,6 +19,7 @@
             masterVolume: 0.7,
             sfxVolume: 0.85,
             musicEnabled: true,
+            envMuted: false,
             screenShake: true,
             showGrid: true,
             difficulty: 'normal' // 'casual' | 'normal' | 'hard'

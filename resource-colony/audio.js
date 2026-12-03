@@ -12,6 +12,9 @@
             this.masterGain = null;
             this.sfxGain = null;
             this.ambientGain = null;
+            this.envGain = null;
+            this.envFilter = null;
+            this.envNoiseNode = null;
             this.ambientOscs = [];
             this.unlocked = false;
             this.htmlAudioPool = {};
@@ -43,9 +46,11 @@
                     this.masterGain = this.ctx.createGain();
                     this.sfxGain = this.ctx.createGain();
                     this.ambientGain = this.ctx.createGain();
+                    this.envGain = this.ctx.createGain();
 
                     this.sfxGain.connect(this.masterGain);
                     this.ambientGain.connect(this.masterGain);
+                    this.envGain.connect(this.masterGain);
                     this.masterGain.connect(this.ctx.destination);
                     this.syncVolumes();
                 }
@@ -65,6 +70,14 @@
             this.masterGain.gain.setTargetAtTime(settings.masterVolume, now, 0.05);
             this.sfxGain.gain.setTargetAtTime(settings.sfxVolume, now, 0.05);
             this.ambientGain.gain.setTargetAtTime(settings.musicEnabled ? 0.10 : 0, now, 0.15);
+            if (this.envGain && (settings.envMuted || settings.masterVolume <= 0)) {
+                this.envGain.gain.setTargetAtTime(0, now, 0.08);
+            }
+        }
+
+        isEnvMuted() {
+            const settings = this.storage.getSettings();
+            return !!(settings.envMuted || settings.masterVolume <= 0);
         }
 
         startAmbient() {
@@ -87,21 +100,63 @@
                     osc.start();
                     this.ambientOscs.push({ osc, filter, baseFreq: f });
                 });
+
+                // Continuous filtered wind/sandstorm noise loop on dedicated envGain channel
+                if (!this.envNoiseNode && this.envGain) {
+                    const len = this.ctx.sampleRate * 2;
+                    const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
+                    const data = buf.getChannelData(0);
+                    let last = 0;
+                    for (let i = 0; i < len; i++) {
+                        const white = Math.random() * 2 - 1;
+                        last = (last + 0.04 * white) / 1.04;
+                        data[i] = last * 3.2;
+                    }
+                    const src = this.ctx.createBufferSource();
+                    src.buffer = buf;
+                    src.loop = true;
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = 'bandpass';
+                    filter.frequency.value = 340;
+                    filter.Q.value = 0.85;
+                    this.envGain.gain.value = 0;
+                    src.connect(filter);
+                    filter.connect(this.envGain);
+                    src.start();
+                    this.envNoiseNode = src;
+                    this.envFilter = filter;
+                }
+
                 this.syncVolumes();
             } catch (_) {
                 // Ignore
             }
         }
 
-        setAmbientMood(isNight, isStorm) {
-            if (!this.ctx || this.ambientOscs.length === 0) return;
+        setAmbientMood(isNight, isStorm, stormIntensity = 0, weatherState = 'clear') {
+            if (!this.ctx) return;
             const now = this.ctx.currentTime;
-            const cutoff = isStorm ? 420 : isNight ? 180 : 280;
-            this.ambientOscs.forEach((node, idx) => {
-                const shift = isNight ? 0.94 : 1.0;
-                node.osc.frequency.setTargetAtTime(node.baseFreq * shift, now, 0.8);
-                node.filter.frequency.setTargetAtTime(cutoff + idx * 70, now, 0.8);
-            });
+            if (this.ambientOscs.length > 0) {
+                const cutoff = isStorm ? 420 : isNight ? 180 : 280;
+                this.ambientOscs.forEach((node, idx) => {
+                    const shift = isNight ? 0.94 : 1.0;
+                    node.osc.frequency.setTargetAtTime(node.baseFreq * shift, now, 0.8);
+                    node.filter.frequency.setTargetAtTime(cutoff + idx * 70, now, 0.8);
+                });
+            }
+            if (this.envGain && this.envFilter) {
+                const settings = this.storage.getSettings();
+                if (settings.envMuted || settings.masterVolume <= 0) {
+                    this.envGain.gain.setTargetAtTime(0, now, 0.1);
+                } else {
+                    const activeStrength = Math.max(isStorm ? 0.45 : 0, stormIntensity || 0);
+                    const isExtreme = weatherState === 'extreme_weather';
+                    const targetGain = activeStrength * (isExtreme ? 0.24 : 0.15) * (settings.sfxVolume || 0.85);
+                    const targetFreq = isExtreme ? 560 : isStorm ? 390 : 240;
+                    this.envGain.gain.setTargetAtTime(targetGain, now, 0.35);
+                    this.envFilter.frequency.setTargetAtTime(targetFreq, now, 0.45);
+                }
+            }
         }
 
         _canPlay(key, minGapMs = 45) {
@@ -130,7 +185,13 @@
 
         play(type) {
             this.unlock();
-            const gaps = { mine: 110, pickup: 55, laser: 65, turret: 90, hit: 80, explosion: 90, alarm: 600 };
+            const envTypes = ['weather_warn', 'weather_sandstorm', 'weather_extreme', 'weather_clear', 'chime', 'tremor'];
+            if (envTypes.includes(type) && this.isEnvMuted()) return;
+
+            const gaps = {
+                mine: 110, pickup: 55, laser: 65, turret: 90, hit: 80, explosion: 90, alarm: 600,
+                weather_warn: 1200, weather_sandstorm: 1200, weather_extreme: 1200, weather_clear: 1200, tremor: 900
+            };
             if (!this._canPlay(type, gaps[type] || 50)) return;
 
             // Play WAV sample for key events when available, layered with synth crispness
@@ -188,6 +249,27 @@
                     [330, 277, 220, 146].forEach((f, i) => {
                         this._tone(f, f * 0.96, 0.28, 'sawtooth', 0.15, now + i * 0.14);
                     });
+                    break;
+                case 'weather_warn':
+                    this._tone(660, 520, 0.16, 'triangle', 0.16, now);
+                    this._tone(660, 440, 0.22, 'triangle', 0.16, now + 0.2);
+                    break;
+                case 'weather_sandstorm':
+                    this._noiseBurst(0.65, 480, 0.20, now);
+                    this._tone(120, 82, 0.45, 'sine', 0.14, now);
+                    break;
+                case 'weather_extreme':
+                    this._noiseBurst(0.85, 720, 0.28, now);
+                    this._tone(96, 48, 0.60, 'sawtooth', 0.16, now);
+                    break;
+                case 'weather_clear':
+                case 'chime':
+                    this._tone(440, 554.37, 0.18, 'sine', 0.14, now);
+                    this._tone(554.37, 659.25, 0.24, 'sine', 0.14, now + 0.11);
+                    break;
+                case 'tremor':
+                    this._noiseBurst(0.35, 190, 0.20, now);
+                    this._tone(74, 38, 0.32, 'sine', 0.18, now);
                     break;
                 case 'error':
                     this._tone(190, 130, 0.12, 'square', 0.12, now);

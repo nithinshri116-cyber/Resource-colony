@@ -451,7 +451,12 @@
                 this.ui.showToast(this.isNight ? '🌙 Nightfall — Solar output reduced!' : '☀ Dawn breaks — Solar arrays at full power.', 'info');
             }
 
-            this.audio.setAmbientMood(this.isNight, this.hazards.stormIntensity > 0.3);
+            this.audio.setAmbientMood(
+                this.isNight,
+                this.hazards.stormIntensity > 0.25,
+                this.hazards.stormIntensity,
+                this.hazards.weatherState
+            );
 
             this.player.updateTimers(dt);
             this.hazards.updateTimers(dt, this);

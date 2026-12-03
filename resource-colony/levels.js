@@ -110,18 +110,18 @@
             waves: 0,
             firstWaveDelay: 999,
             weatherSchedule: [
-                { start: 0, end: 24, state: 'clear', label: 'Clear Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
-                { start: 24, end: 50, state: 'sandstorm', label: 'Sandstorm', shortLabel: 'SANDSTORM', solarMult: 0.45, foodMult: 0.60, visibilityDim: 0.44, energyConsMult: 1.20, stormTarget: 0.72, wearRate: 0.75, isEvent: true },
-                { start: 50, end: 72, state: 'clear', label: 'Calm Recovery Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
-                { start: 72, end: 98, state: 'extreme_weather', label: 'Extreme Weather Period', shortLabel: 'EXTREME', solarMult: 0.25, foodMult: 0.38, visibilityDim: 0.68, energyConsMult: 1.38, stormTarget: 1.0, wearRate: 1.85, isEvent: true },
-                { start: 98, end: 114, state: 'clear', label: 'Final Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0, isEvent: false },
-                { start: 114, end: 135, state: 'sandstorm', label: 'Severe Sandstorm Surge', shortLabel: 'SANDSTORM', solarMult: 0.40, foodMult: 0.55, visibilityDim: 0.54, energyConsMult: 1.25, stormTarget: 0.85, wearRate: 1.05, isEvent: true }
+                { start: 0, end: 26, state: 'clear', label: 'Initial Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: false },
+                { start: 26, end: 50, state: 'sandstorm', label: 'Sandstorm', shortLabel: 'SANDSTORM', solarMult: 0.45, foodMult: 0.60, visibilityDim: 0.44, energyConsMult: 1.18, stormTarget: 0.72, wearRate: 0.0, isEvent: true, isRecovery: false },
+                { start: 50, end: 74, state: 'recovery', label: 'Recovery Period', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 74, end: 98, state: 'extreme_weather', label: 'Extreme Weather Period', shortLabel: 'EXTREME', solarMult: 0.28, foodMult: 0.40, visibilityDim: 0.66, energyConsMult: 1.32, stormTarget: 1.0, wearRate: 0.65, isEvent: true, isRecovery: false },
+                { start: 98, end: 116, state: 'recovery', label: 'Post-Storm Recovery', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 116, end: 135, state: 'sandstorm', label: 'Final Sandstorm Surge', shortLabel: 'SANDSTORM', solarMult: 0.42, foodMult: 0.55, visibilityDim: 0.52, energyConsMult: 1.22, stormTarget: 0.84, wearRate: 0.0, isEvent: true, isRecovery: false }
             ],
-            startingResources: { ore: 105, crystal: 35, biomass: 25 },
+            startingResources: { ore: 115, crystal: 40, biomass: 30 },
             colonyConfig: {
                 initialPop: 6,
-                initialFood: 55,
-                initialEnergy: 65,
+                initialFood: 58,
+                initialEnergy: 68,
                 foodThreshold: 25,
                 energyThreshold: 30,
                 popGrowthRate: 0.045,
