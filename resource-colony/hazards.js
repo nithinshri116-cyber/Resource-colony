@@ -353,9 +353,13 @@
             }
         }
 
-        finalizeWeatherSchedule() {
+        finalizeWeatherSchedule(game = null) {
             if (!this.weatherSchedule) return;
+            const remaining = Math.max(0, this.totalWeatherEvents - this.eventsSurvived);
             this.eventsSurvived = this.totalWeatherEvents;
+            if (remaining > 0 && game && game.addScorePoints) {
+                game.addScorePoints('objectives', remaining * 120);
+            }
         }
 
         recordSupplyDelivery(foodGain, energyGain, game) {
@@ -376,7 +380,7 @@
                 this.missionEventModifiers = { energyProdMult: 1.0, energyConsMult: 1.0, foodProdMult: 1.0 };
 
                 if (game) {
-                    game.score += 350;
+                    if (game.addScorePoints) game.addScorePoints('objectives', 350);
                     if (game.colony && game.colony.hub) {
                         game.colony.hub.hp = Math.min(game.colony.hub.maxHp, game.colony.hub.hp + 90);
                     }
@@ -500,7 +504,7 @@
 
             if (enemy.hp <= 0) {
                 const def = RC.CONFIG.ENEMIES[enemy.type];
-                game.score += def.score;
+                if (game.addScorePoints) game.addScorePoints('objectives', def.score);
                 game.kills += 1;
                 game.storage.incrementStats({ totalEnemiesDefeated: 1 });
                 game.resources.spawnBurst(enemy.x, enemy.y, def.color, enemy.type === 'queen' ? 30 : 12, 150, 3.8);
@@ -667,8 +671,9 @@
 
                 if (idx !== this.weatherPhaseIndex) {
                     const prev = this.weatherSchedule[this.weatherPhaseIndex];
-                    if (prev && prev.isEvent) {
+                    if (prev && prev.isEvent && this.eventsSurvived < this.totalWeatherEvents) {
                         this.eventsSurvived = Math.min(Math.max(1, this.totalWeatherEvents), this.eventsSurvived + 1);
+                        if (game.addScorePoints) game.addScorePoints('objectives', 120);
                     }
                     if (this.weatherLoopDuration > 0 && idx === 0) {
                         this.weatherAdvisoryPhase = -1;
@@ -778,9 +783,12 @@
                             if (colony.hub && colony.hub.hp > 120) {
                                 colony.hub.hp = Math.max(Math.round(colony.hub.maxHp * 0.15), colony.hub.hp - 55);
                             }
-                            game.ui.showToast('⚠ Emergency Supply window closed — Colony rationing strain (-55 Hub HP)!', 'warning');
+                            if (game.scoreData) game.scoreData.failedObjectivesCount += 1;
+                            if (game.penalizeScore) game.penalizeScore('failedObjectivesPenalty', 180);
+                            game.ui.showToast('⚠ Emergency Supply window closed — -180 Score & -55 Hub HP!', 'warning');
                             game.audio.play('error');
                         } else if (ev.type !== 'environmental_storm' && ev.type !== 'emergency_supply') {
+                            if (game.addScorePoints) game.addScorePoints('objectives', 120);
                             game.ui.showToast(
                                 `✅ ${ev.title} resolved — ${ev.type === 'energy_shortage' ? 'Grid power stabilized!' : 'Food production restored!'}`,
                                 'success'

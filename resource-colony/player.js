@@ -257,6 +257,7 @@
                     const stored = this.addCargo(p.type, p.amount);
                     if (stored > 0) {
                         game.storage.incrementStats({ totalResourcesMined: stored });
+                        if (game.addScorePoints) game.addScorePoints('collecting', stored * 1.5);
                         const rCfg = CONFIG.RESOURCES[p.type];
                         game.resources.addFloatingText(p.x, p.y - 10, `+${Math.round(stored)} Cargo`, rCfg.color);
                         game.audio.play('pickup');

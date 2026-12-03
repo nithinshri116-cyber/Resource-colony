@@ -66,18 +66,30 @@
                 const stored = game.player.addCargo(node.type, taken);
                 if (stored > 0) {
                     game.storage.incrementStats({ totalResourcesMined: stored });
+                    if (game.addScorePoints) game.addScorePoints('collecting', stored * 1.5);
                     if (game.tutorialState) {
-                        if (node.type === 'biomass') game.tutorialState.collectedFood = true;
-                        if (node.type === 'crystal') game.tutorialState.collectedEnergy = true;
+                        if (node.type === 'biomass') {
+                            if (!game.tutorialState.collectedFood && game.addScorePoints) game.addScorePoints('objectives', 45);
+                            game.tutorialState.collectedFood = true;
+                        }
+                        if (node.type === 'crystal') {
+                            if (!game.tutorialState.collectedEnergy && game.addScorePoints) game.addScorePoints('objectives', 45);
+                            game.tutorialState.collectedEnergy = true;
+                        }
                     }
                     if (Math.random() < 0.35) {
                         this.addFloatingText(node.x, node.y - 18, `+${Math.round(stored)} ${cfg.name.split(' ')[0]}`, cfg.color);
                     }
                 } else {
+                    if (game.scoreData && game.scoreData.wastedAttemptCooldown <= 0) {
+                        game.scoreData.wastedAttemptCooldown = 2.5;
+                        if (game.penalizeScore) game.penalizeScore('wastePenalty', 3);
+                    }
                     this.addFloatingText(game.player.x, game.player.y - 24, 'Cargo Full — Return to Base!', '#fde047');
                 }
-            } else if (collector === 'colony' && game && game.colony) {
-                game.colony.addResource(node.type, taken);
+            } else if ((collector === 'colony' || collector === 'drone') && game && game.colony) {
+                if (collector === 'colony') game.colony.addResource(node.type, taken);
+                if (game.addScorePoints) game.addScorePoints('collecting', taken * 1.0);
                 game.storage.incrementStats({ totalResourcesMined: taken });
                 if (Math.random() < 0.35) {
                     this.addFloatingText(node.x, node.y - 18, `+${Math.round(taken)} ${cfg.name.split(' ')[0]}`, cfg.color);
@@ -518,8 +530,10 @@
             energy.consumptionRate = totalEnergyCons;
             energy.netRate = energyProd - totalEnergyCons;
 
-            // Update Energy store
-            energy.current = RC.Physics.clamp(energy.current + energy.netRate * dt, 0, energy.max);
+            // Update Energy store & track passive tank-cap overflow waste
+            const rawNextE = energy.current + energy.netRate * dt;
+            const spillE = rawNextE > energy.max ? (rawNextE - energy.max) : 0;
+            energy.current = RC.Physics.clamp(rawNextE, 0, energy.max);
 
             // Energy supports colony operations: brownout occurs if reserve hits 0 while under-producing
             this.isBrownout = energy.current <= 0.1 && energyProd < totalEnergyCons;
@@ -535,7 +549,12 @@
             food.consumptionRate = foodCons;
             food.netRate = effectiveFoodProd - foodCons;
 
-            food.current = RC.Physics.clamp(food.current + food.netRate * dt, 0, food.max);
+            const rawNextF = food.current + food.netRate * dt;
+            const spillF = rawNextF > food.max ? (rawNextF - food.max) : 0;
+            food.current = RC.Physics.clamp(rawNextF, 0, food.max);
+            if ((spillE > 0 || spillF > 0) && game && game.recordResourceWaste && game.elapsedTime > 2) {
+                game.recordResourceWaste(spillE + spillF, 0.55);
+            }
 
             // 5. Gradual, deterministic Population update driven by Food & Energy availability and level config
             const popCfg = this.colonyConfig;

@@ -30,14 +30,15 @@
                 'screen-menu', 'screen-gameover', 'screen-pause', 'modal-settings', 'modal-manual', 'modal-levels',
                 'btn-play', 'btn-play-sub', 'btn-open-levels', 'btn-close-levels', 'btn-menu-sound',
                 'menu-sound-icon', 'menu-sound-state', 'menu-sound-led', 'menu-diff-badge',
-                'menu-stat-sectors', 'menu-stat-mined', 'menu-stat-kills',
+                'menu-stat-sectors', 'menu-stat-total-score', 'menu-stat-mined', 'menu-stat-kills',
+                'levels-total-score', 'levels-total-stars',
                 'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass', 'hud-cargo', 'hud-cargo-pill',
                 'hud-food-card', 'hud-food-val', 'hud-food-bar', 'hud-food-rate', 'hud-food-warn',
                 'hud-energy-card', 'hud-energy-val', 'hud-energy-bar', 'hud-energy-rate', 'hud-energy-warn',
                 'hud-pop-card', 'hud-pop-val', 'hud-pop-bar', 'hud-pop-rate', 'hud-pop-warn',
                 'hud-hp-bar', 'hud-hp-text',
                 'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-card', 'hud-hub-bar', 'hud-hub-text', 'hud-hub-warn',
-                'hud-score', 'hud-timer-label', 'hud-timer', 'hud-objective', 'hud-warning-strip', 'hud-warning-text',
+                'hud-score', 'hud-best-score', 'hud-timer-label', 'hud-timer', 'hud-objective', 'hud-warning-strip', 'hud-warning-text',
                 'modal-tutorial', 'btn-start-tutorial', 'tutorial-tracker',
                 'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
                 'dual-target-tracker', 'dual-food-text', 'dual-food-bar', 'dual-energy-text', 'dual-energy-bar', 'dual-stability-text',
@@ -347,6 +348,9 @@
             if (this.els['menu-stat-sectors']) {
                 this.els['menu-stat-sectors'].textContent = `${clearedCount} / 5`;
             }
+            if (this.els['menu-stat-total-score']) {
+                this.els['menu-stat-total-score'].textContent = this.game.storage.getTotalScore().toLocaleString();
+            }
             if (this.els['menu-stat-mined']) {
                 this.els['menu-stat-mined'].textContent = Math.floor((data.stats && data.stats.totalResourcesMined) || 0).toLocaleString();
             }
@@ -391,6 +395,14 @@
             container.innerHTML = '';
             const levels = RC.LevelManager.getLevels();
             const save = this.game.storage.data;
+
+            if (this.els['levels-total-score']) {
+                this.els['levels-total-score'].textContent = this.game.storage.getTotalScore().toLocaleString();
+            }
+            if (this.els['levels-total-stars']) {
+                const totalStars = levels.reduce((acc, lvl) => acc + this.game.storage.getBestStars(lvl.id), 0);
+                this.els['levels-total-stars'].textContent = `★ ${totalStars} / ${levels.length * 3}`;
+            }
 
             for (const lvl of levels) {
                 const unlocked = this.game.storage.isLevelUnlocked(lvl.id);
@@ -536,9 +548,14 @@
                 this.els['hud-hub-warn'].classList.toggle('hidden', hubPct > 35);
             }
 
-            // Score, Countdown Timer, Level & Mission Objective
+            // Score, Best Score, Countdown Timer, Level & Mission Objective
             if (this.els['hud-score']) {
                 this.els['hud-score'].textContent = this.game.score.toLocaleString();
+            }
+            if (this.els['hud-best-score']) {
+                const savedBest = this.game.storage.getBestScore(currentLevel.id);
+                const liveBest = Math.max(savedBest, this.game.score);
+                this.els['hud-best-score'].textContent = liveBest > 0 ? liveBest.toLocaleString() : '—';
             }
             const isTimed = currentLevel.mode === 'timed_survival';
             const isDual = currentLevel.mode === 'dual_targets';
@@ -1200,18 +1217,45 @@
             demBtn.classList.toggle('hidden', b.type === 'hub');
         }
 
-        showGameOver(victory, reason) {
-            const { hazards, currentLevel, score, kills, elapsedTime, colony, resourceSystem } = this.game;
+        showGameOver(victory, reason, summary = null) {
+            const { hazards, currentLevel, kills, elapsedTime, colony, resourceSystem } = this.game;
+            const res = summary || {
+                victory,
+                levelScore: this.game.score,
+                bestScore: this.game.storage.getBestScore(currentLevel.id),
+                totalScore: this.game.storage.getTotalScore(),
+                stars: this.game.scoreData ? this.game.scoreData.stars : 0,
+                isNewBest: false,
+                breakdown: this.game.scoreData || {}
+            };
+            const stars = res.stars || 0;
+            const b = res.breakdown || {};
+            const newBestBadge = res.isNewBest ? '<span class="new-best-tag">NEW BEST!</span>' : '';
+
             this.toggleModal('screen-gameover', true);
             this.els['gameover-title'].textContent = victory ? 'MISSION COMPLETE!' : 'COLONY LOST';
             this.els['gameover-title'].className = victory ? 'victory-text' : 'defeat-text';
             this.els['gameover-subtitle'].textContent = reason;
 
-            let stars = 0;
-            if (victory && colony.hub) {
-                const hubRatio = colony.hub.hp / colony.hub.maxHp;
-                stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
-            }
+            const breakdownHtml = `
+                <div class="score-breakdown-box">
+                    <div class="sb-item"><span>Collecting</span><strong class="pos">+${Math.round(b.collecting || 0)}</strong></div>
+                    <div class="sb-item"><span>Delivering</span><strong class="pos">+${Math.round(b.delivering || 0)}</strong></div>
+                    <div class="sb-item"><span>Population</span><strong class="pos">+${Math.round(b.population || 0)}</strong></div>
+                    <div class="sb-item"><span>Colony Health</span><strong class="pos">+${Math.round(b.colonyHealth || 0)}</strong></div>
+                    <div class="sb-item"><span>Objectives</span><strong class="pos">+${Math.round(b.objectives || 0)}</strong></div>
+                    <div class="sb-item"><span>Efficiency</span><strong class="pos">+${Math.round(b.efficiency || 0)}</strong></div>
+                    <div class="sb-item"><span>Resource Waste</span><strong class="neg">-${Math.round(b.wastePenalty || 0)}</strong></div>
+                    <div class="sb-item"><span>Shortages / Failed</span><strong class="neg">-${Math.round((b.shortagePenalty || 0) + (b.failedObjectivesPenalty || 0))}</strong></div>
+                </div>
+            `;
+
+            const scoreBoxesHtml = `
+                <div class="stat-box"><span>Level Score</span><strong>${res.levelScore.toLocaleString()}${newBestBadge}</strong></div>
+                <div class="stat-box"><span>Best Score</span><strong>${res.bestScore.toLocaleString()}</strong></div>
+                <div class="stat-box"><span>Total Score</span><strong>${res.totalScore.toLocaleString()}</strong></div>
+                <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
+            `;
 
             if (['timed_survival', 'dual_targets', 'weather_survival', 'expansion_outpost', 'ultimate_survival'].includes(currentLevel.mode)) {
                 const { food, energy, population } = resourceSystem.main;
@@ -1228,20 +1272,20 @@
                         `<div class="stat-box"><span>Deliveries &amp; Events</span><strong>${Math.round(dp.food)}F · ${Math.round(dp.energy)}E · ${hazards.missionEventsResolved}/${evTotal}</strong></div>`;
                 }
                 this.els['gameover-stats'].innerHTML = `
+                    ${scoreBoxesHtml}
                     <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>
                     <div class="stat-box"><span>Final Population</span><strong>${population.current} / ${population.max}</strong></div>
                     ${extraRow}
-                    <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
-                    <div class="stat-box"><span>Time Survived</span><strong>${Math.floor(elapsedTime)}s</strong></div>
-                    ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
+                    ${breakdownHtml}
+                    <div class="stat-box full"><span>Three-Star Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>
                 `;
             } else {
                 this.els['gameover-stats'].innerHTML = `
+                    ${scoreBoxesHtml}
                     <div class="stat-box"><span>Waves Survived</span><strong>${hazards.waveNumber}</strong></div>
-                    <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
                     <div class="stat-box"><span>Hostiles Eliminated</span><strong>${kills}</strong></div>
-                    <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
-                    ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
+                    ${breakdownHtml}
+                    <div class="stat-box full"><span>Three-Star Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>
                 `;
             }
 

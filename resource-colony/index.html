@@ -111,6 +111,10 @@
                         <strong id="hud-score">0</strong>
                     </div>
                     <div class="st-row">
+                        <span class="st-label">🏆 BEST</span>
+                        <strong id="hud-best-score">—</strong>
+                    </div>
+                    <div class="st-row">
                         <span id="hud-timer-label" class="st-label">⏱ WAVE IN</span>
                         <strong id="hud-timer">00:32</strong>
                     </div>
@@ -392,6 +396,7 @@
 
         <footer class="menu-footer-bar">
             <div class="telemetry-stat"><span>SECTORS SECURED</span><strong id="menu-stat-sectors">0 / 5</strong></div>
+            <div class="telemetry-stat"><span>TOTAL SCORE</span><strong id="menu-stat-total-score">0</strong></div>
             <div class="telemetry-stat"><span>RESOURCES HARVESTED</span><strong id="menu-stat-mined">0</strong></div>
             <div class="telemetry-stat"><span>HOSTILES REPELLED</span><strong id="menu-stat-kills">0</strong></div>
             <div class="telemetry-stat right"><span>VERSION</span><strong>v1.0 // OFFLINE READY</strong></div>
@@ -405,6 +410,11 @@
                 <div>
                     <div class="title-eyebrow">PLANETARY DEPLOYMENT GRID · 5 MISSIONS</div>
                     <h2>LEVEL SELECTION</h2>
+                </div>
+                <div class="levels-total-pill">
+                    <span>TOTAL SCORE: <strong id="levels-total-score">0</strong></span>
+                    <span class="levels-sep">|</span>
+                    <span id="levels-total-stars" class="stars">★ 0 / 15</span>
                 </div>
                 <button id="btn-close-levels" class="btn-secondary">← Back</button>
             </div>

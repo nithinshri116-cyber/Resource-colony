@@ -108,7 +108,7 @@
             this.outpost.food = 0;
             this.outpost.energy = 0;
             this.outpost.buildAnim = 0.45;
-            game.score += 150;
+            if (game.addScorePoints) game.addScorePoints('objectives', 150);
             game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#fbbf24', 20, 145, 4);
             game.resources.addFloatingText(this.outpost.x, this.outpost.y - 48, 'OUTPOST FRAME BUILT!', '#fde047');
             const actReq = (game.currentLevel && game.currentLevel.activationReq) || { food: 25, energy: 30 };
@@ -125,7 +125,7 @@
                 this.outpost.pop = 3;
                 this.outpost.popExact = 3;
                 this.outpost.buildAnim = 0.45;
-                game.score += 220;
+                if (game.addScorePoints) game.addScorePoints('objectives', 220);
                 game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#34d399', 26, 165, 4.5);
                 game.resources.addFloatingText(this.outpost.x, this.outpost.y - 52, 'OUTPOST ACTIVATED!', '#34d399');
                 game.ui.showToast('⚡ Secondary Outpost Activated! Life support online — stabilize both zones!', 'success');
@@ -281,17 +281,25 @@
         demolishBuilding(building, game) {
             if (!building || building.type === 'hub' || building.type === 'outpost') return false;
             const def = RC.CONFIG.BUILDINGS[building.type];
-            // Refund 50% of base cost
-            this.addResource('ore', Math.floor((def.cost.ore || 0) * 0.5));
-            this.addResource('crystal', Math.floor((def.cost.crystal || 0) * 0.5));
-            this.addResource('biomass', Math.floor((def.cost.biomass || 0) * 0.5));
+            // Refund 50% of base cost; penalize the 50% discarded material waste
+            const refOre = Math.floor((def.cost.ore || 0) * 0.5);
+            const refCry = Math.floor((def.cost.crystal || 0) * 0.5);
+            const refBio = Math.floor((def.cost.biomass || 0) * 0.5);
+            this.addResource('ore', refOre);
+            this.addResource('crystal', refCry);
+            this.addResource('biomass', refBio);
+
+            const lostUnits = ((def.cost.ore || 0) - refOre) + ((def.cost.crystal || 0) - refCry) + ((def.cost.biomass || 0) - refBio);
+            if (lostUnits > 0 && game.recordResourceWaste) {
+                game.recordResourceWaste(lostUnits, 1.5);
+            }
 
             this.drones = this.drones.filter((d) => d.homeId !== building.id);
             this.buildings = this.buildings.filter((b) => b.id !== building.id);
             if (this.selectedBuildingId === building.id) this.selectedBuildingId = null;
 
             game.resources.spawnBurst(building.x, building.y, '#94a3b8', 12, 100);
-            game.resources.addFloatingText(building.x, building.y - 20, 'Salvaged (+50%)', '#cbd5e1');
+            game.resources.addFloatingText(building.x, building.y - 20, `Salvaged (+50%, -${Math.round(lostUnits * 1.5)} Score)`, '#cbd5e1');
             game.audio.play('mine');
             return true;
         }
@@ -536,13 +544,20 @@
                     const eCons = (eastEnergyCons + pop * COLONY_RESOURCES.energy.perPopConsumption * cfg.energyConsScale) * stormFactor * evEConsMult;
                     const adjEastEnergyProd = eastEnergyProd * evEProdMult;
                     this.outpost.energyRate = adjEastEnergyProd - eCons;
-                    this.outpost.energy = RC.Physics.clamp(this.outpost.energy + this.outpost.energyRate * dt, 0, this.outpost.energyMax);
+                    const rawOutE = this.outpost.energy + this.outpost.energyRate * dt;
+                    const spillOutE = rawOutE > this.outpost.energyMax ? (rawOutE - this.outpost.energyMax) : 0;
+                    this.outpost.energy = RC.Physics.clamp(rawOutE, 0, this.outpost.energyMax);
 
                     const eastEff = (this.outpost.energy <= 0.1 && adjEastEnergyProd < eCons) ? 0.45 : 1.0;
                     const fProd = eastFoodProd * eastEff * foodMult * evFProdMult;
                     const fCons = pop * COLONY_RESOURCES.food.perPopConsumption * cfg.foodConsScale;
                     this.outpost.foodRate = fProd - fCons;
-                    this.outpost.food = RC.Physics.clamp(this.outpost.food + this.outpost.foodRate * dt, 0, this.outpost.foodMax);
+                    const rawOutF = this.outpost.food + this.outpost.foodRate * dt;
+                    const spillOutF = rawOutF > this.outpost.foodMax ? (rawOutF - this.outpost.foodMax) : 0;
+                    this.outpost.food = RC.Physics.clamp(rawOutF, 0, this.outpost.foodMax);
+                    if ((spillOutE > 0 || spillOutF > 0) && game && game.recordResourceWaste && game.elapsedTime > 2) {
+                        game.recordResourceWaste(spillOutE + spillOutF, 0.55);
+                    }
 
                     let popDelta = 0;
                     if (this.outpost.food <= 0.05 || this.outpost.energy <= 0.05) {
@@ -763,12 +778,16 @@
                     }
                     player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
                     depositedTotal += usedBio;
-                    if (!isOutpost && game.tutorialState) game.tutorialState.depositedFood = true;
+                    if (!isOutpost && game.tutorialState) {
+                        if (!game.tutorialState.depositedFood && game.addScorePoints) game.addScorePoints('objectives', 45);
+                        game.tutorialState.depositedFood = true;
+                    }
                     if (game.deliveryProgress) game.deliveryProgress.food += fg;
                     if (game.hazards) game.hazards.recordSupplyDelivery(fg, 0, game);
                     parts.push(`+${Math.round(fg)} Food`);
                 } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
                     this.transport.lastNoticeTime = game.elapsedTime;
+                    if (game.penalizeScore) game.penalizeScore('wastePenalty', 4);
                     game.resources.addFloatingText(
                         anchor.x,
                         anchor.y - 56,
@@ -796,12 +815,16 @@
                     }
                     player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
                     depositedTotal += usedCry;
-                    if (!isOutpost && game.tutorialState) game.tutorialState.depositedEnergy = true;
+                    if (!isOutpost && game.tutorialState) {
+                        if (!game.tutorialState.depositedEnergy && game.addScorePoints) game.addScorePoints('objectives', 45);
+                        game.tutorialState.depositedEnergy = true;
+                    }
                     if (game.deliveryProgress) game.deliveryProgress.energy += eg;
                     if (game.hazards) game.hazards.recordSupplyDelivery(0, eg, game);
                     parts.push(`+${Math.round(eg)} Energy`);
                 } else if (game.elapsedTime - this.transport.lastNoticeTime > 2.2) {
                     this.transport.lastNoticeTime = game.elapsedTime;
+                    if (game.penalizeScore) game.penalizeScore('wastePenalty', 4);
                     game.resources.addFloatingText(
                         anchor.x,
                         anchor.y - 56,
@@ -833,7 +856,7 @@
                 if (player.getCargoTotal() <= 0) return false;
                 const { parts, depositedTotal } = this._depositZoneResources(player, game, true);
                 if (depositedTotal > 0) {
-                    game.score += Math.round(depositedTotal * 2.5);
+                    if (game.addScorePoints) game.addScorePoints('delivering', depositedTotal * 2.5);
                     this.outpost.depositFlash = 0.55;
                     game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#34d399', 14, 125);
                     game.resources.addFloatingText(this.outpost.x, this.outpost.y - 44, `Outpost: ${parts.join(' ')}`, '#6ee7b7');
@@ -848,7 +871,7 @@
             if (player.getCargoTotal() <= 0) return false;
             const { parts, depositedTotal } = this._depositZoneResources(player, game, false);
             if (depositedTotal > 0) {
-                game.score += Math.round(depositedTotal * 2);
+                if (game.addScorePoints) game.addScorePoints('delivering', depositedTotal * 2.5);
                 this.depositFlash = 0.55;
                 game.resources.spawnBurst(this.hub.x, this.hub.y, '#38bdf8', 14, 125);
                 game.resources.addFloatingText(this.hub.x, this.hub.y - 46, `Deposited: ${parts.join(' ')}`, '#67e8f9');

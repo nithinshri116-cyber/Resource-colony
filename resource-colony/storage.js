@@ -92,19 +92,50 @@
             return Number(levelId) <= this.data.unlockedLevel;
         }
 
+        getBestScore(levelId) {
+            const rec = this.data.completedLevels[String(levelId)];
+            return rec ? (rec.bestScore || 0) : 0;
+        }
+
+        getBestStars(levelId) {
+            const rec = this.data.completedLevels[String(levelId)];
+            return rec ? (rec.stars || 0) : 0;
+        }
+
+        getTotalScore() {
+            let sum = 0;
+            for (const [k, rec] of Object.entries(this.data.completedLevels || {})) {
+                if (k !== 'endless' && rec && typeof rec.bestScore === 'number') {
+                    sum += rec.bestScore;
+                }
+            }
+            return sum;
+        }
+
         recordLevelVictory(levelId, { score, time, stars }) {
             const key = String(levelId);
             const prev = this.data.completedLevels[key] || { stars: 0, bestScore: 0, bestTime: Infinity };
+            const cleanScore = Math.max(0, Math.round(score || 0));
+            const isNewBest = cleanScore > (prev.bestScore || 0);
+            const nextBest = Math.max(prev.bestScore || 0, cleanScore);
+            const nextStars = Math.max(prev.stars || 0, stars || 1);
             this.data.completedLevels[key] = {
-                stars: Math.max(prev.stars, stars),
-                bestScore: Math.max(prev.bestScore, score),
-                bestTime: Math.min(prev.bestTime, time)
+                stars: nextStars,
+                bestScore: nextBest,
+                bestTime: Math.min(prev.bestTime || Infinity, time)
             };
             const numericId = Number(levelId);
             if (!Number.isNaN(numericId) && numericId >= this.data.unlockedLevel) {
                 this.data.unlockedLevel = Math.min(5, numericId + 1);
             }
             this.save();
+            return {
+                isNewBest,
+                prevBestScore: prev.bestScore || 0,
+                bestScore: nextBest,
+                stars: nextStars,
+                totalScore: this.getTotalScore()
+            };
         }
 
         recordEndlessRun({ wave, score, time }) {

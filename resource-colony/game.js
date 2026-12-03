@@ -43,6 +43,8 @@
             this.viewMetrics = { cssW: 1280, cssH: 720, dpr: 1, scaleX: 1, scaleY: 1 };
             this.buildMode = null; // null or building type string
             this.score = 0;
+            this.scoreData = this._createEmptyScoreData();
+            this.lastRunSummary = null;
             this.kills = 0;
             this.elapsedTime = 0;
             this.cycleTime = 0;
@@ -366,6 +368,8 @@
             this.buildMode = null;
             this.completionSequence = null;
             this.score = 0;
+            this.scoreData = this._createEmptyScoreData();
+            this.lastRunSummary = null;
             this.kills = 0;
             this.elapsedTime = 0;
             this.missionTimer = levelConfig.durationSeconds || 0;
@@ -532,6 +536,33 @@
             this.camera.y = 0;
             if (this.camera.shake > 0) this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
             this._updateMouseWorld();
+
+            // Scoring System: Reward healthy population upkeep & penalize excessive colony shortages
+            if (this.scoreData && !this.scoreData.finalized) {
+                if (this.scoreData.wastedAttemptCooldown > 0) {
+                    this.scoreData.wastedAttemptCooldown = Math.max(0, this.scoreData.wastedAttemptCooldown - dt);
+                }
+                const { food, energy, population } = this.resourceSystem.main;
+                const out = this.colony.outpost;
+                const mainCrit = food.current <= 0.1 || this.resourceSystem.isBrownout;
+                const outActive = !!(out && out.established && out.activated);
+                const outCrit = outActive && (out.food <= 0.1 || out.energy <= 0.1);
+
+                if (!mainCrit && population.current > 0) {
+                    this.scoreData.population += population.current * 1.0 * dt;
+                }
+                if (outActive && !outCrit && out.pop > 0) {
+                    this.scoreData.population += out.pop * 1.2 * dt;
+                }
+
+                if (mainCrit || outCrit) {
+                    this.scoreData.shortageSeconds += dt;
+                    if (this.scoreData.shortageSeconds > 2.0) {
+                        this.scoreData.shortagePenalty += 14 * dt;
+                    }
+                }
+                this._recomputeScore();
+            }
         }
 
         updateResources(dt) {
@@ -556,15 +587,15 @@
 
         checkOutcome() {
             if (!this.colony.hub || this.colony.hub.hp <= 0) {
-                this._finishGame(false, 'Colony health reached zero.');
+                this._finishGame(false, 'Colony health reached zero.', 1);
                 return;
             }
             if (this.resourceSystem.main.population.current <= 0) {
-                this._finishGame(false, 'Colony population reached zero from resource depletion.');
+                this._finishGame(false, 'Colony population reached zero from resource depletion.', 1);
                 return;
             }
             if (this.player.hp <= 0) {
-                this._finishGame(false, 'Your Exo-Suit life support failed.');
+                this._finishGame(false, 'Your Exo-Suit life support failed.', 1);
                 return;
             }
             if (this.currentLevel && this.currentLevel.mode === 'timed_survival') {
@@ -572,30 +603,30 @@
                     const req = this.currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
                     const { food, energy, population } = this.resourceSystem.main;
                     if (food.current >= req.food && energy.current >= req.energy && population.current >= req.population) {
-                        this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 40);
                         this._finishGame(true, `Foundation secured! Maintained Food (≥${req.food}), Energy (≥${req.energy}), and Population (≥${req.population}).`);
                     } else {
-                        this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
+                        const misses = (food.current < req.food ? 1 : 0) + (energy.current < req.energy ? 1 : 0) + (population.current < req.population ? 1 : 0);
+                        this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`, misses);
                     }
                 }
                 return;
             }
             if (this.colony.outpost && this.colony.outpost.established && this.colony.outpost.hp <= 0) {
-                this._finishGame(false, 'Secondary Outpost structural integrity reached zero.');
+                this._finishGame(false, 'Secondary Outpost structural integrity reached zero.', 1);
                 return;
             }
             if (this.colony.outpost && this.colony.outpost.activated && this.colony.outpost.pop <= 0) {
-                this._finishGame(false, 'Secondary Outpost population reached zero from resource depletion.');
+                this._finishGame(false, 'Secondary Outpost population reached zero from resource depletion.', 1);
                 return;
             }
             if (this.currentLevel && this.currentLevel.mode === 'ultimate_survival') {
                 const limit = this.currentLevel.criticalShortageLimit || 16;
                 if (this.criticalShortageTimer >= limit) {
-                    this._finishGame(false, 'Critical resource shortage collapsed dual-zone survival operations!');
+                    this._finishGame(false, 'Critical resource shortage collapsed dual-zone survival operations!', 2);
                     return;
                 }
                 if (this.missionTimer <= 0) {
-                    this.hazards.finalizeWeatherSchedule();
+                    this.hazards.finalizeWeatherSchedule(this);
                     const { food, energy, population } = this.resourceSystem.main;
                     const out = this.colony.outpost;
                     const t = this.currentLevel.deliveryTargets || { food: 75, energy: 75 };
@@ -609,17 +640,16 @@
                     const eventsOk = this.hazards.eventsSurvived >= this.hazards.totalWeatherEvents;
 
                     if (outReady && targetsMet && mainOk && outOk && eventsOk) {
-                        this.score += Math.round((food.current + out.food) * 4 + (energy.current + out.energy) * 3 + (population.current + out.pop) * 55 + this.hazards.eventsSurvived * 150);
-                        this._startCompletionSequence(
-                            `Ultimate Colony Survival complete! Delivered ${t.food} Food & ${t.energy} Energy, survived ${this.hazards.eventsSurvived} scheduled crises, and kept both zones alive until 00:00!`
-                        );
+                        const reason = `Ultimate Colony Survival complete! Delivered ${t.food} Food & ${t.energy} Energy, survived ${this.hazards.eventsSurvived} scheduled crises, and kept both zones alive until 00:00!`;
+                        this.finalizeLevelScore(true, 0);
+                        this._startCompletionSequence(reason);
                     } else {
                         const misses = [];
                         if (!outReady) misses.push('Secondary Outpost not activated');
                         if (!targetsMet) misses.push(`Deliveries ${Math.round(this.deliveryProgress.food)}/${t.food} F, ${Math.round(this.deliveryProgress.energy)}/${t.energy} E`);
                         if (!mainOk) misses.push(`Main Zone below min (F≥${mReq.food}, E≥${mReq.energy}, P≥${mReq.population})`);
                         if (outReady && !outOk) misses.push(`Outpost below min (F≥${oReq.food}, E≥${oReq.energy}, P≥${oReq.population})`);
-                        this._finishGame(false, `Final countdown reached 00:00 with incomplete mission objectives: ${misses.join(' · ')}.`);
+                        this._finishGame(false, `Final countdown reached 00:00 with incomplete mission objectives: ${misses.join(' · ')}.`, misses.length);
                     }
                 }
                 return;
@@ -627,29 +657,26 @@
             if (this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
                 const limit = this.currentLevel.criticalShortageLimit || 18;
                 if (this.criticalShortageTimer >= limit) {
-                    this._finishGame(false, 'Critical resource shortage collapsed colony operations!');
+                    this._finishGame(false, 'Critical resource shortage collapsed colony operations!', 2);
                     return;
                 }
                 const holdReq = this.currentLevel.stabilityHoldSeconds || 20;
                 if (this.colony.outpost && this.colony.outpost.established && this.expansionHoldTimer >= holdReq) {
-                    const { food, energy, population } = this.resourceSystem.main;
-                    const out = this.colony.outpost;
-                    this.score += Math.round((food.current + out.food) * 3 + (energy.current + out.energy) * 2.5 + (population.current + out.pop) * 40);
                     this._finishGame(true, 'Secondary Outpost activated and both colony territories stabilized!');
                 }
                 return;
             }
             if (this.currentLevel && this.currentLevel.mode === 'weather_survival') {
                 if (this.missionTimer <= 0) {
-                    this.hazards.finalizeWeatherSchedule();
+                    this.hazards.finalizeWeatherSchedule(this);
                     const req = this.currentLevel.minRequirements || { food: 45, energy: 50, population: 6 };
                     const { food, energy, population } = this.resourceSystem.main;
                     const eventsOk = this.hazards.eventsSurvived >= this.hazards.totalWeatherEvents;
                     if (eventsOk && food.current >= req.food && energy.current >= req.energy && population.current >= req.population) {
-                        this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 45 + this.hazards.eventsSurvived * 120);
                         this._finishGame(true, `Survived all ${this.hazards.totalWeatherEvents} weather events and maintained Food (≥${req.food}), Energy (≥${req.energy}), & Pop (≥${req.population})!`);
                     } else {
-                        this._finishGame(false, `Timer expired before securing minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
+                        const misses = (eventsOk ? 0 : 1) + (food.current < req.food ? 1 : 0) + (energy.current < req.energy ? 1 : 0) + (population.current < req.population ? 1 : 0);
+                        this._finishGame(false, `Timer expired before securing minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`, misses);
                     }
                 }
                 return;
@@ -661,7 +688,6 @@
                 const targetsMet = this.deliveryProgress.food >= targets.food && this.deliveryProgress.energy >= targets.energy;
                 const stabilityMet = food.current >= req.food && energy.current >= req.energy && population.current >= req.population;
                 if (targetsMet && stabilityMet) {
-                    this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 50);
                     this._finishGame(true, `Dual Resource Targets completed (${targets.food} Food & ${targets.energy} Energy) with stable colony!`);
                 }
                 return;
@@ -736,21 +762,163 @@
             }
         }
 
-        _finishGame(victory, reason) {
+        _createEmptyScoreData() {
+            return {
+                collecting: 0,
+                delivering: 0,
+                population: 0,
+                colonyHealth: 0,
+                objectives: 0,
+                efficiency: 0,
+                wastePenalty: 0,
+                failedObjectivesPenalty: 0,
+                shortagePenalty: 0,
+                shortageSeconds: 0,
+                wasteUnits: 0,
+                failedObjectivesCount: 0,
+                wastedAttemptCooldown: 0,
+                stars: 0,
+                isNewBest: false,
+                finalized: false
+            };
+        }
+
+        _recomputeScore() {
+            const sd = this.scoreData;
+            if (!sd) return 0;
+            const positive = sd.collecting + sd.delivering + sd.population + sd.colonyHealth + sd.objectives + sd.efficiency;
+            const penalties = sd.wastePenalty + sd.failedObjectivesPenalty + sd.shortagePenalty;
+            this.score = Math.max(0, Math.round(positive - penalties));
+            return this.score;
+        }
+
+        addScorePoints(category, points) {
+            if (!this.scoreData || this.scoreData.finalized || !points || points <= 0) return;
+            if (Object.prototype.hasOwnProperty.call(this.scoreData, category)) {
+                this.scoreData[category] += points;
+                this._recomputeScore();
+            }
+        }
+
+        penalizeScore(category, points) {
+            if (!this.scoreData || this.scoreData.finalized || !points || points <= 0) return;
+            if (Object.prototype.hasOwnProperty.call(this.scoreData, category)) {
+                this.scoreData[category] += points;
+                this._recomputeScore();
+            }
+        }
+
+        recordResourceWaste(units, penaltyPerUnit = 0.6) {
+            if (!this.scoreData || this.scoreData.finalized || !units || units <= 0) return;
+            this.scoreData.wasteUnits += units;
+            this.scoreData.wastePenalty += units * penaltyPerUnit;
+            this._recomputeScore();
+        }
+
+        _calculateStars(victory, levelScore, avgHpRatio) {
+            if (!victory) return 0;
+            const sd = this.scoreData;
+            const lvl = this.currentLevel || {};
+            const thr = lvl.starThresholds || { twoStar: 1400, threeStar: 1900 };
+            if (levelScore >= thr.threeStar && avgHpRatio >= 0.70 && sd.failedObjectivesCount === 0 && sd.shortageSeconds <= 6) {
+                return 3;
+            }
+            if (levelScore >= thr.twoStar && avgHpRatio >= 0.40) {
+                return 2;
+            }
+            return 1;
+        }
+
+        finalizeLevelScore(victory, failedCount = 0) {
+            if (this.scoreData && this.scoreData.finalized && this.lastRunSummary) {
+                return this.lastRunSummary;
+            }
+            const sd = this.scoreData;
+            const lvl = this.currentLevel || {};
+            const { food, energy, population } = this.resourceSystem.main;
+            const out = this.colony.outpost;
+
+            const hubRatio = this.colony.hub ? Math.max(0, this.colony.hub.hp / this.colony.hub.maxHp) : 0;
+            const outRatio = (out && out.established) ? Math.max(0, out.hp / out.maxHp) : hubRatio;
+            const avgHpRatio = (hubRatio + outRatio) * 0.5;
+
+            // Colony Health & Population End Bonuses
+            sd.colonyHealth += Math.round(avgHpRatio * (victory ? 400 : 100));
+            if (victory) {
+                const totalPop = population.current + (out && out.activated ? out.pop : 0);
+                sd.population += totalPop * 35;
+                sd.objectives += lvl.mode === 'ultimate_survival' ? 400 : 350;
+
+                // Mission Efficiency Bonus
+                let effBonus = 0;
+                if (lvl.parTimeSeconds) {
+                    const timeRatio = RC.Physics.clamp((lvl.parTimeSeconds - this.elapsedTime) / lvl.parTimeSeconds, 0, 1);
+                    effBonus += Math.round(timeRatio * 320);
+                } else {
+                    const mReq = lvl.mainMin || lvl.minRequirements || { food: 35, energy: 45, population: 5 };
+                    const foodSurplus = Math.max(0, food.current - (mReq.food || 35)) + (out && out.activated ? Math.max(0, out.food - ((lvl.outpostMin && lvl.outpostMin.food) || 30)) : 0);
+                    const energySurplus = Math.max(0, energy.current - (mReq.energy || 40)) + (out && out.activated ? Math.max(0, out.energy - ((lvl.outpostMin && lvl.outpostMin.energy) || 35)) : 0);
+                    effBonus += Math.min(260, Math.round((foodSurplus + energySurplus) * 2.2));
+                }
+                const precisionBonus = (sd.shortageSeconds < 2 && sd.failedObjectivesCount === 0)
+                    ? 200
+                    : Math.max(0, Math.round(140 - sd.shortageSeconds * 12));
+                sd.efficiency += effBonus + precisionBonus;
+            } else {
+                const fc = Math.max(1, failedCount || 0);
+                sd.failedObjectivesCount += fc;
+                sd.failedObjectivesPenalty += fc * 220;
+            }
+
+            const levelScore = this._recomputeScore();
+            const stars = this._calculateStars(victory, levelScore, avgHpRatio);
+            sd.stars = stars;
+            sd.finalized = true;
+
+            let bestScore = this.storage.getBestScore(lvl.id);
+            let totalScore = this.storage.getTotalScore();
+            let isNewBest = false;
+
+            if (victory) {
+                if (lvl.id === 'endless') {
+                    this.storage.recordEndlessRun({
+                        wave: this.hazards.waveNumber,
+                        score: levelScore,
+                        time: this.elapsedTime
+                    });
+                } else {
+                    const rec = this.storage.recordLevelVictory(lvl.id, {
+                        score: levelScore,
+                        time: this.elapsedTime,
+                        stars
+                    });
+                    bestScore = rec.bestScore;
+                    totalScore = rec.totalScore;
+                    isNewBest = rec.isNewBest;
+                }
+            }
+            sd.isNewBest = isNewBest;
+
+            this.lastRunSummary = {
+                victory,
+                levelScore,
+                bestScore,
+                totalScore,
+                stars,
+                isNewBest,
+                breakdown: { ...sd },
+                avgHpRatio
+            };
+            return this.lastRunSummary;
+        }
+
+        _finishGame(victory, reason, failedCount = 0) {
             this.state = 'gameover';
             this.buildMode = null;
 
+            const summary = this.finalizeLevelScore(victory, failedCount);
             if (victory) {
                 this.audio.play('victory');
-                const hubRatio = this.colony.hub ? this.colony.hub.hp / this.colony.hub.maxHp : 0;
-                const stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
-                const bonusScore = this.score + Math.round(hubRatio * 300);
-                this.score = bonusScore;
-                this.storage.recordLevelVictory(this.currentLevel.id, {
-                    score: this.score,
-                    time: this.elapsedTime,
-                    stars
-                });
             } else {
                 this.audio.play('defeat');
                 if (this.currentLevel.id === 'endless') {
@@ -762,7 +930,7 @@
                 }
             }
 
-            this.ui.showGameOver(victory, reason);
+            this.ui.showGameOver(victory, reason, summary);
         }
 
         _render(dt) {
