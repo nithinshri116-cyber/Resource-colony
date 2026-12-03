@@ -33,23 +33,6 @@
             return this.distSq(a.x, a.y, b.x, b.y) < r * r;
         },
 
-        rectOverlap(a, b) {
-            return (
-                Math.abs(a.x - b.x) < (a.w + b.w) * 0.5 &&
-                Math.abs(a.y - b.y) < (a.h + b.h) * 0.5
-            );
-        },
-
-        circleRectOverlap(circle, rect) {
-            const halfW = rect.w * 0.5;
-            const halfH = rect.h * 0.5;
-            const closestX = this.clamp(circle.x, rect.x - halfW, rect.x + halfW);
-            const closestY = this.clamp(circle.y, rect.y - halfH, rect.y + halfH);
-            const dx = circle.x - closestX;
-            const dy = circle.y - closestY;
-            return dx * dx + dy * dy < circle.radius * circle.radius;
-        },
-
         resolveCircleCircle(mover, obstacle, pushMoverOnly = true) {
             const dx = mover.x - obstacle.x;
             const dy = mover.y - obstacle.y;
