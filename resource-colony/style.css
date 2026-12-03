@@ -1001,7 +1001,7 @@ button {
     border-radius: 5px;
 }
 .diff-badge.easy { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
-.diff-badge.normal { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+.diff-badge.normal, .diff-badge.medium { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
 .diff-badge.challenging { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
 .diff-badge.hard { background: rgba(249, 115, 22, 0.24); color: #fdba74; }
 .diff-badge.extreme { background: rgba(244, 63, 94, 0.26); color: #fda4af; }
@@ -1065,6 +1065,24 @@ button {
     text-decoration: line-through;
     opacity: 0.78;
 }
+
+.dual-tracker {
+    min-width: 240px;
+}
+.dual-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 0.72rem;
+    color: #e2e8f0;
+    margin: 4px 0 2px;
+}
+.dual-stability {
+    margin-top: 6px;
+    font-size: 0.68rem;
+    font-weight: 700;
+}
+.dual-stability.ok { color: #6ee7b7; }
+.dual-stability.warn { color: #fcd34d; }
 
 .level-sub {
     margin: 0 0 12px;

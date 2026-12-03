@@ -51,24 +51,34 @@
             id: 2,
             levelNumber: 2,
             name: 'Dual Resource Challenge',
-            difficulty: 'Normal',
-            difficultyTier: 'normal',
-            subtitle: 'Balance Food & Energy across day/night cycles',
-            description: 'Balance Food and Energy across day/night cycles while deploying Auto-Harvesters and Crystal Reactors.',
-            waves: 4,
-            firstWaveDelay: 28,
+            difficulty: 'Medium',
+            difficultyTier: 'medium',
+            mode: 'dual_targets',
+            noWaves: true,
+            hasDynamicHazards: true,
+            o2DrainScale: 0.45,
+            deliveryTargets: { food: 90, energy: 90 },
+            minRequirements: { food: 25, energy: 30, population: 5 },
+            subtitle: 'Simultaneous Food & Energy targets with moving hazards',
+            description: 'Complete simultaneous Food and Energy deliveries while dodging moving hazards, shifting patrol paths, and temporary blocked routes.',
+            waves: 0,
+            firstWaveDelay: 999,
             hasStorms: false,
             hasMeteors: false,
             hasVents: false,
             startingResources: { ore: 110, crystal: 35, biomass: 30 },
             colonyConfig: {
                 initialPop: 6,
-                initialFood: 55,
-                initialEnergy: 75,
-                foodThreshold: 18,
-                energyThreshold: 18,
-                popGrowthRate: 0.12,
-                popDecayRate: 0.18
+                initialFood: 50,
+                initialEnergy: 60,
+                foodThreshold: 25,
+                energyThreshold: 30,
+                popGrowthRate: 0.04,
+                popDecayRate: 0.16,
+                foodConsScale: 1.15,
+                energyConsScale: 1.15,
+                hubFoodProdScale: 0.48,
+                hubEnergyProdScale: 0.08
             },
             terrainTheme: {
                 groundA: '#231914',
@@ -77,8 +87,8 @@
                 rockStroke: '#785946',
                 crater: 'rgba(28, 19, 14, 0.48)'
             },
-            nodeCounts: { ore: 16, crystal: 9, biomass: 9 },
-            obstacleCount: 16
+            nodeCounts: { ore: 2, crystal: 4, biomass: 4 },
+            obstacleCount: 8
         },
         {
             id: 3,
@@ -249,6 +259,62 @@
                 return { hubX, hubY, obstacles, craters, zones };
             }
 
+            // Level 2: Two separate resource target locations + dual corridors for shifting/blocked routes
+            if (levelConfig.mode === 'dual_targets') {
+                const zones = {
+                    base: {
+                        label: 'COLONY BASE',
+                        x: hubX,
+                        y: hubY,
+                        rx: 182,
+                        ry: 136
+                    },
+                    resources: [
+                        {
+                            id: 'food_target_nw',
+                            label: 'FOOD TARGET ZONE',
+                            type: 'biomass',
+                            x: 190,
+                            y: 225,
+                            rx: 118,
+                            ry: 122,
+                            fill: 'rgba(6, 95, 70, 0.25)',
+                            stroke: 'rgba(16, 185, 129, 0.6)'
+                        },
+                        {
+                            id: 'energy_target_se',
+                            label: 'ENERGY TARGET ZONE',
+                            type: 'crystal',
+                            x: WIDTH - 190,
+                            y: 485,
+                            rx: 118,
+                            ry: 122,
+                            fill: 'rgba(14, 116, 144, 0.24)',
+                            stroke: 'rgba(56, 189, 248, 0.6)'
+                        }
+                    ]
+                };
+
+                const craters = [
+                    { x: 210, y: 525, radius: 34 },
+                    { x: WIDTH - 210, y: 195, radius: 32 },
+                    { x: 520, y: 145, radius: 24 },
+                    { x: 760, y: 565, radius: 26 }
+                ];
+
+                // Static rock islands dividing West and East approaches into Upper/Lower corridors
+                const obstacles = [
+                    this._makeRockObstacle(380, 290, 28),
+                    this._makeRockObstacle(380, 445, 26),
+                    this._makeRockObstacle(WIDTH - 380, 275, 26),
+                    this._makeRockObstacle(WIDTH - 380, 430, 28),
+                    this._makeRockObstacle(520, 185, 24),
+                    this._makeRockObstacle(WIDTH - 520, 525, 24)
+                ];
+
+                return { hubX, hubY, obstacles, craters, zones };
+            }
+
             // Clearly separated single-screen landscape zones for Levels 2-5
             const zones = {
                 base: {
@@ -395,6 +461,25 @@
                 // Optional Ore deposits north/south of Base for building Solar Arrays or Bio-Domes
                 resourceMgr.spawnNode('ore', hubX, hubY - 178, 120);
                 resourceMgr.spawnNode('ore', hubX, hubY + 178, 120);
+                return;
+            }
+
+            if (levelConfig.mode === 'dual_targets') {
+                const foodZone = zones.resources.find((z) => z.id === 'food_target_nw');
+                const energyZone = zones.resources.find((z) => z.id === 'energy_target_se');
+
+                const fOff = [{ dx: -38, dy: -46 }, { dx: 36, dy: -24 }, { dx: -28, dy: 42 }, { dx: 38, dy: 48 }];
+                for (const off of fOff) {
+                    resourceMgr.spawnNode('biomass', foodZone.x + off.dx, foodZone.y + off.dy, 150);
+                }
+
+                const eOff = [{ dx: -36, dy: -46 }, { dx: 36, dy: -26 }, { dx: -30, dy: 40 }, { dx: 38, dy: 48 }];
+                for (const off of eOff) {
+                    resourceMgr.spawnNode('crystal', energyZone.x + off.dx, energyZone.y + off.dy, 150);
+                }
+
+                resourceMgr.spawnNode('ore', hubX - 40, hubY + 185, 110);
+                resourceMgr.spawnNode('ore', hubX + 40, hubY - 185, 110);
                 return;
             }
 

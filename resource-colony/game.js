@@ -328,6 +328,7 @@
             this.kills = 0;
             this.elapsedTime = 0;
             this.missionTimer = levelConfig.durationSeconds || 0;
+            this.deliveryProgress = { food: 0, energy: 0 };
             this.tutorialState = {
                 collectedFood: false,
                 depositedFood: false,
@@ -503,6 +504,18 @@
                     } else {
                         this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
                     }
+                }
+                return;
+            }
+            if (this.currentLevel && this.currentLevel.mode === 'dual_targets') {
+                const targets = this.currentLevel.deliveryTargets || { food: 90, energy: 90 };
+                const req = this.currentLevel.minRequirements || { food: 25, energy: 30, population: 5 };
+                const { food, energy, population } = this.resourceSystem.main;
+                const targetsMet = this.deliveryProgress.food >= targets.food && this.deliveryProgress.energy >= targets.energy;
+                const stabilityMet = food.current >= req.food && energy.current >= req.energy && population.current >= req.population;
+                if (targetsMet && stabilityMet) {
+                    this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 50);
+                    this._finishGame(true, `Dual Resource Targets completed (${targets.food} Food & ${targets.energy} Energy) with stable colony!`);
                 }
                 return;
             }

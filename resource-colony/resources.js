@@ -356,6 +356,8 @@
                 popGrowthRate: cfg.popGrowthRate ?? cr.population.growthRateBase,
                 popDecayRate: cfg.popDecayRate ?? cr.population.starveLossRate,
                 consumptionRampSeconds: cfg.consumptionRampSeconds ?? 0,
+                foodConsScale: cfg.foodConsScale ?? 1.0,
+                energyConsScale: cfg.energyConsScale ?? 1.0,
                 hubFoodProdScale: cfg.hubFoodProdScale ?? 1.0,
                 hubEnergyProdScale: cfg.hubEnergyProdScale ?? 1.0
             };
@@ -485,7 +487,7 @@
 
             // 3. Calculate Energy consumption (buildings + colonist life support + storm filtration)
             const stormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
-            const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption;
+            const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption * this.colonyConfig.energyConsScale;
             const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor * rampFactor;
 
             energy.productionRate = energyProd;
@@ -503,7 +505,7 @@
 
             // 4. Calculate Food production & consumption (Food supports population survival)
             const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency;
-            const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption * rampFactor;
+            const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption * this.colonyConfig.foodConsScale * rampFactor;
 
             food.productionRate = effectiveFoodProd;
             food.consumptionRate = foodCons;

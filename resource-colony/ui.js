@@ -40,6 +40,7 @@
                 'hud-score', 'hud-timer-label', 'hud-timer', 'hud-objective', 'hud-warning-strip', 'hud-warning-text',
                 'modal-tutorial', 'btn-start-tutorial', 'tutorial-tracker',
                 'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
+                'dual-target-tracker', 'dual-food-text', 'dual-food-bar', 'dual-energy-text', 'dual-energy-bar', 'dual-stability-text',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
@@ -471,10 +472,14 @@
                 this.els['hud-score'].textContent = this.game.score.toLocaleString();
             }
             const isTimed = currentLevel.mode === 'timed_survival';
+            const isDual = currentLevel.mode === 'dual_targets';
             if (this.els['hud-timer'] && this.els['hud-timer-label']) {
                 if (isTimed) {
                     this.els['hud-timer-label'].textContent = '⏱ MISSION';
                     this.els['hud-timer'].textContent = this._formatClock(Math.ceil(this.game.missionTimer));
+                } else if (isDual) {
+                    this.els['hud-timer-label'].textContent = '⏱ TIME';
+                    this.els['hud-timer'].textContent = this._formatClock(Math.floor(this.game.elapsedTime));
                 } else if (hazards.waveState === 'prep') {
                     this.els['hud-timer-label'].textContent = '⏱ WAVE IN';
                     this.els['hud-timer'].textContent = this._formatClock(Math.ceil(hazards.waveTimer));
@@ -488,14 +493,19 @@
                     const req = currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
                     this.els['hud-objective'].textContent =
                         `Objective: Maintain Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} until 00:00`;
+                } else if (isDual) {
+                    const t = currentLevel.deliveryTargets || { food: 90, energy: 90 };
+                    this.els['hud-objective'].textContent =
+                        `Objective: Deliver ${Math.min(t.food, Math.round(this.game.deliveryProgress.food))}/${t.food} Food & ${Math.min(t.energy, Math.round(this.game.deliveryProgress.energy))}/${t.energy} Energy + Keep Colony Stable`;
                 } else {
                     this.els['hud-objective'].textContent =
                         `Objective: Survive ${currentLevel.waves} Waves (${hazards.waveNumber}/${currentLevel.waves}) & Protect Colony Base`;
                 }
             }
 
-            // Guided Tutorial Tracker (Level 1)
+            // Guided Tutorial Tracker (Level 1) & Dual Target Tracker (Level 2)
             this._updateTutorialTracker(isTimed);
+            this._updateDualTracker(isDual, currentLevel, resourceSystem);
 
             // Persistent Resource Warning Strip
             this._updateWarningStrip(resourceSystem, hubPct, player, currentLevel);
@@ -509,6 +519,9 @@
 
             if (isTimed) {
                 this.els['hud-wave-label'].textContent = 'Peaceful · No Hazards';
+                this.els['btn-call-wave'].classList.add('hidden');
+            } else if (isDual) {
+                this.els['hud-wave-label'].textContent = `Dynamic Hazards · Shift ${Math.ceil(hazards.pathShiftTimer)}s`;
                 this.els['btn-call-wave'].classList.add('hidden');
             } else if (hazards.waveState === 'prep') {
                 const waveTotal = hazards.maxWaves === Infinity ? '∞' : hazards.maxWaves;
@@ -556,6 +569,31 @@
             const mins = Math.floor(s / 60);
             const secs = s % 60;
             return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        _updateDualTracker(isDual, currentLevel, resourceSystem) {
+            const tracker = this.els['dual-target-tracker'];
+            if (!tracker) return;
+            tracker.classList.toggle('hidden', !isDual);
+            if (!isDual || !this.game.deliveryProgress) return;
+
+            const targets = currentLevel.deliveryTargets || { food: 90, energy: 90 };
+            const req = currentLevel.minRequirements || { food: 25, energy: 30, population: 5 };
+            const dp = this.game.deliveryProgress;
+            const { food, energy, population } = resourceSystem.main;
+
+            const fCur = Math.min(targets.food, Math.round(dp.food));
+            const eCur = Math.min(targets.energy, Math.round(dp.energy));
+            this.els['dual-food-text'].textContent = `${fCur} / ${targets.food}`;
+            this.els['dual-food-bar'].style.width = `${(fCur / targets.food) * 100}%`;
+            this.els['dual-energy-text'].textContent = `${eCur} / ${targets.energy}`;
+            this.els['dual-energy-bar'].style.width = `${(eCur / targets.energy) * 100}%`;
+
+            const stable = food.current >= req.food && energy.current >= req.energy && population.current >= req.population;
+            this.els['dual-stability-text'].textContent = stable
+                ? `✓ Stability Met (F≥${req.food}, E≥${req.energy}, P≥${req.population})`
+                : `Need Stability: Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}`;
+            this.els['dual-stability-text'].className = `dual-stability ${stable ? 'ok' : 'warn'}`;
         }
 
         _updateTutorialTracker(isTimed) {
@@ -717,7 +755,7 @@
                 stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
             }
 
-            if (currentLevel.mode === 'timed_survival') {
+            if (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'dual_targets') {
                 const { food, energy, population } = resourceSystem.main;
                 this.els['gameover-stats'].innerHTML = `
                     <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>

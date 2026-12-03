@@ -395,9 +395,13 @@
                     }
                     const cfg = RC.CONFIG.RESOURCES[type];
                     if (type === 'biomass') {
-                        parts.push(`+${Math.round(amt * RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio)} Food`);
+                        const fg = Math.round(amt * RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio);
+                        if (game.deliveryProgress) game.deliveryProgress.food += amt * RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
+                        parts.push(`+${fg} Food`);
                     } else if (type === 'crystal') {
-                        parts.push(`+${Math.round(amt * RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio)} Energy`);
+                        const eg = Math.round(amt * RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio);
+                        if (game.deliveryProgress) game.deliveryProgress.energy += amt * RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
+                        parts.push(`+${eg} Energy`);
                     } else {
                         parts.push(`+${Math.round(amt)} ${cfg.name.split(' ')[0]}`);
                     }

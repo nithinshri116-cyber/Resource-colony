@@ -150,6 +150,13 @@
                 for (const node of resources.nodes) {
                     this.resolveCircleCircle(player, node, true);
                 }
+                if (hazards && hazards.blockedRoutes) {
+                    for (const route of hazards.blockedRoutes) {
+                        if (route.state === 'blocked') {
+                            this.resolveCircleRect(player, route);
+                        }
+                    }
+                }
                 this.clampToWorld(player, WIDTH, HEIGHT, 10);
             }
 

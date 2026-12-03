@@ -16,10 +16,15 @@
             this.enemyProjectiles = [];
             this.meteors = [];
             this.vents = [];
+            this.movingHazards = [];
+            this.blockedRoutes = [];
+            this.pathShiftTimer = 12;
+            this.routeCycleTimer = 4;
+            this.routePairIndex = 0;
 
             this.waveNumber = 0;
             this.maxWaves = levelConfig ? levelConfig.waves : 5;
-            this.waveState = 'prep'; // 'prep' | 'active' | 'all_cleared'
+            this.waveState = levelConfig && levelConfig.noWaves ? 'none' : 'prep';
             this.waveTimer = levelConfig ? (levelConfig.firstWaveDelay || 28) : 28;
             this.spawnQueue = [];
             this.spawnTicker = 0;
@@ -32,6 +37,69 @@
             this.ventTimer = levelConfig && levelConfig.hasVents ? 20 : Infinity;
 
             this.dustParticles = this._createDustStreakPool(70);
+
+            if (levelConfig && levelConfig.hasDynamicHazards) {
+                this._initDynamicHazards();
+            }
+        }
+
+        _initDynamicHazards() {
+            const { WIDTH } = RC.CONFIG.WORLD;
+            this.movingHazards = [
+                {
+                    x: 380,
+                    y: 220,
+                    radius: 21,
+                    speed: 122,
+                    damage: 16,
+                    spin: 0,
+                    activePathIdx: 0,
+                    waypointIdx: 1,
+                    paths: [
+                        [{ x: 380, y: 170 }, { x: 380, y: 365 }, { x: 285, y: 365 }],
+                        [{ x: 445, y: 220 }, { x: 305, y: 220 }, { x: 305, y: 455 }]
+                    ]
+                },
+                {
+                    x: WIDTH - 380,
+                    y: 480,
+                    radius: 21,
+                    speed: 122,
+                    damage: 16,
+                    spin: 1.5,
+                    activePathIdx: 0,
+                    waypointIdx: 1,
+                    paths: [
+                        [{ x: WIDTH - 380, y: 355 }, { x: WIDTH - 380, y: 545 }, { x: WIDTH - 285, y: 545 }],
+                        [{ x: WIDTH - 445, y: 490 }, { x: WIDTH - 305, y: 490 }, { x: WIDTH - 305, y: 265 }]
+                    ]
+                },
+                {
+                    x: 475,
+                    y: 195,
+                    radius: 19,
+                    speed: 135,
+                    damage: 15,
+                    spin: 3.1,
+                    activePathIdx: 0,
+                    waypointIdx: 1,
+                    paths: [
+                        [{ x: 475, y: 195 }, { x: WIDTH - 475, y: 195 }],
+                        [{ x: 475, y: 520 }, { x: WIDTH - 475, y: 520 }]
+                    ]
+                }
+            ];
+
+            // Pairs of alternating temporary blocked routes (at least 1 lane always stays open)
+            this.blockedRoutes = [
+                { id: 'west_upper', pair: 0, x: 380, y: 185, w: 56, h: 120, state: 'open', timer: 0 },
+                { id: 'east_lower', pair: 0, x: WIDTH - 380, y: 525, w: 56, h: 120, state: 'open', timer: 0 },
+                { id: 'west_lower', pair: 1, x: 380, y: 530, w: 56, h: 112, state: 'open', timer: 0 },
+                { id: 'east_upper', pair: 1, x: WIDTH - 380, y: 185, w: 56, h: 112, state: 'open', timer: 0 }
+            ];
+            this.pathShiftTimer = 12;
+            this.routeCycleTimer = 3.5;
+            this.routePairIndex = 0;
         }
 
         _createDustStreakPool(count) {
@@ -196,6 +264,53 @@
             if (this.levelConfig && this.levelConfig.noHazards) return;
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
+            // Dynamic Hazard Timers (Level 2+ shifting patrol paths & temporary blocked routes)
+            if (this.levelConfig && this.levelConfig.hasDynamicHazards) {
+                this.pathShiftTimer -= dt;
+                if (this.pathShiftTimer <= 0) {
+                    this.pathShiftTimer = 12;
+                    for (const mh of this.movingHazards) {
+                        mh.activePathIdx = (mh.activePathIdx + 1) % mh.paths.length;
+                        mh.waypointIdx = 0;
+                    }
+                    game.ui.showToast('⚠ Dynamic hazard patrol paths shifted!', 'warning');
+                }
+
+                this.routeCycleTimer -= dt;
+                if (this.routeCycleTimer <= 0) {
+                    this.routeCycleTimer = 11.5;
+                    const pairIdx = this.routePairIndex;
+                    this.routePairIndex = (this.routePairIndex + 1) % 2;
+                    for (const br of this.blockedRoutes) {
+                        if (br.pair === pairIdx && br.state === 'open') {
+                            br.state = 'warning';
+                            br.timer = 2.4;
+                        }
+                    }
+                    game.ui.showToast('🚧 Route shift incoming — watch for blocked corridors!', 'warning');
+                }
+
+                for (const br of this.blockedRoutes) {
+                    if (br.state === 'warning') {
+                        br.timer -= dt;
+                        if (br.timer <= 0) {
+                            br.state = 'blocked';
+                            br.timer = 8.2;
+                            // Push player cleanly out if standing inside barrier as it activates
+                            Physics.resolveCircleRect(player, br);
+                        }
+                    } else if (br.state === 'blocked') {
+                        br.timer -= dt;
+                        if (br.timer <= 0) {
+                            br.state = 'open';
+                            br.timer = 0;
+                        }
+                    }
+                }
+            }
+
+            if (this.levelConfig && this.levelConfig.noWaves) return;
+
             // 1. Wave State Machine & Spawn Timers
             if (this.waveState === 'prep') {
                 this.waveTimer -= dt;
@@ -309,6 +424,34 @@
             if (this.levelConfig && this.levelConfig.noHazards) return;
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
+            // Update Moving Environmental Obstacles / Patrol Hazards
+            if (this.movingHazards.length > 0) {
+                for (const mh of this.movingHazards) {
+                    mh.spin += dt * 4.5;
+                    const path = mh.paths[mh.activePathIdx];
+                    const target = path[mh.waypointIdx];
+                    const d = Physics.dist(mh.x, mh.y, target.x, target.y);
+                    if (d < 8) {
+                        mh.waypointIdx = (mh.waypointIdx + 1) % path.length;
+                    } else {
+                        const ang = Physics.angle(mh.x, mh.y, target.x, target.y);
+                        mh.x += Math.cos(ang) * mh.speed * dt;
+                        mh.y += Math.sin(ang) * mh.speed * dt;
+                    }
+
+                    // Player collision with moving hazard obstacle
+                    if (Physics.circleOverlap(mh, player)) {
+                        player.takeDamage(mh.damage, game);
+                        const kbAng = Physics.angle(mh.x, mh.y, player.x, player.y);
+                        player.vx += Math.cos(kbAng) * 260;
+                        player.vy += Math.sin(kbAng) * 260;
+                        Physics.resolveCircleCircle(player, mh, true);
+                    }
+                }
+            }
+
+            if (this.levelConfig && this.levelConfig.noWaves) return;
+
             // Update Enemies AI & kinematics (collisions resolved in Physics.resolveAllCollisions)
             for (const e of this.enemies) {
                 if (e.hitFlash > 0) e.hitFlash = Math.max(0, e.hitFlash - dt);
@@ -398,6 +541,59 @@
         }
 
         renderGroundHazards(ctx, time) {
+            // Dynamic hazard patrol paths & temporary blocked route barriers
+            if (this.movingHazards.length > 0) {
+                ctx.save();
+                ctx.strokeStyle = 'rgba(249, 115, 22, 0.25)';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([7, 7]);
+                for (const mh of this.movingHazards) {
+                    const path = mh.paths[mh.activePathIdx];
+                    if (path.length < 2) continue;
+                    ctx.beginPath();
+                    path.forEach((pt, idx) => {
+                        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+                        else ctx.lineTo(pt.x, pt.y);
+                    });
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+                ctx.setLineDash([]);
+                ctx.restore();
+            }
+
+            for (const br of this.blockedRoutes) {
+                if (br.state === 'open') continue;
+                ctx.save();
+                const left = br.x - br.w * 0.5;
+                const top = br.y - br.h * 0.5;
+                if (br.state === 'warning') {
+                    const blink = 0.35 + Math.sin(time * 14) * 0.25;
+                    ctx.fillStyle = `rgba(245, 158, 11, ${blink * 0.45})`;
+                    ctx.strokeStyle = '#f59e0b';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([6, 6]);
+                    ctx.fillRect(left, top, br.w, br.h);
+                    ctx.strokeRect(left, top, br.w, br.h);
+                    ctx.setLineDash([]);
+                    ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fde68a';
+                    ctx.fillText('BLOCKING...', br.x, br.y + 3);
+                } else if (br.state === 'blocked') {
+                    ctx.fillStyle = 'rgba(159, 18, 57, 0.65)';
+                    ctx.strokeStyle = '#f43f5e';
+                    ctx.lineWidth = 2.5;
+                    ctx.fillRect(left, top, br.w, br.h);
+                    ctx.strokeRect(left, top, br.w, br.h);
+                    ctx.font = '800 9px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#fecdd3';
+                    ctx.fillText('BLOCKED', br.x, br.y + 3);
+                }
+                ctx.restore();
+            }
+
             // Seismic vents
             for (const v of this.vents) {
                 ctx.save();
@@ -443,6 +639,43 @@
         }
 
         renderEnemies(ctx, sprites) {
+            // Moving environmental obstacle hazards (Level 2+)
+            for (const mh of this.movingHazards) {
+                ctx.save();
+                ctx.translate(mh.x, mh.y);
+
+                const g = ctx.createRadialGradient(0, 0, 4, 0, 0, mh.radius + 12);
+                g.addColorStop(0, 'rgba(249, 115, 22, 0.42)');
+                g.addColorStop(1, 'rgba(249, 115, 22, 0)');
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(0, 0, mh.radius + 12, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.rotate(mh.spin);
+                ctx.fillStyle = '#431407';
+                ctx.strokeStyle = '#fb923c';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const a = (i / 8) * Math.PI * 2;
+                    const r = i % 2 === 0 ? mh.radius : mh.radius * 0.68;
+                    const px = Math.cos(a) * r;
+                    const py = Math.sin(a) * r;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#fde047';
+                ctx.beginPath();
+                ctx.arc(0, 0, 6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
             for (const e of this.enemies) {
                 const def = RC.CONFIG.ENEMIES[e.type];
                 ctx.save();
