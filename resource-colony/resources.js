@@ -408,11 +408,12 @@
             if (!this.materials.hasOwnProperty(type)) return;
             this.materials[type] = Math.round((this.materials[type] + amount) * 10) / 10;
 
-            // Harvesting alien biomass supplements colony Food supply
+            // Harvesting/depositing Biomass supplements Food; Crystal supplements Energy reserve
             if (type === 'biomass' && amount > 0) {
                 const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio || 1.25;
-                const foodGain = amount * ratio;
-                this.main.food.current = Math.min(this.main.food.max, this.main.food.current + foodGain);
+                this.main.food.current = Math.min(this.main.food.max, this.main.food.current + amount * ratio);
+            } else if (type === 'crystal' && amount > 0) {
+                this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * 0.75);
             }
         }
 
@@ -524,7 +525,7 @@
 
             const prevPopInt = population.current;
             population.exact = RC.Physics.clamp(population.exact + population.netRate * dt, 0, population.max);
-            population.current = Math.min(population.max, Math.floor(population.exact + 0.0001));
+            population.current = RC.Physics.clamp(Math.round(population.exact), 0, population.max);
 
             if (game && game.elapsedTime > 2) {
                 if (population.current > prevPopInt && game.colony.hub) {

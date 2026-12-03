@@ -536,8 +536,15 @@
             if (b.type === 'hub') {
                 const { food, energy, population } = this.game.resourceSystem.main;
                 const popStatus = population.netRate > 0.01 ? 'Growing' : population.netRate < -0.01 ? 'Declining' : 'Stable';
+                const hpPct = Math.round((b.hp / b.maxHp) * 100);
+                const colonyStatus = (hpPct < 35 || food.status === 'critical' || energy.status === 'critical')
+                    ? 'CRITICAL'
+                    : (hpPct < 70 || food.status === 'low' || energy.status === 'low')
+                        ? 'STRAINED'
+                        : 'HEALTHY';
                 this.els['inspector-desc'].innerHTML =
-                    `<strong>Central Management Hub</strong><br/>` +
+                    `<strong>Central Management Hub (${colonyStatus})</strong><br/>` +
+                    `Colony Health: ${Math.ceil(b.hp)}/${b.maxHp} (${hpPct}%)<br/>` +
                     `Food Storage: ${Math.round(food.current)}/${food.max} (${food.netRate >= 0 ? '+' : ''}${food.netRate.toFixed(1)}/s)<br/>` +
                     `Energy Storage: ${Math.round(energy.current)}/${energy.max} (${energy.netRate >= 0 ? '+' : ''}${energy.netRate.toFixed(1)}/s)<br/>` +
                     `Population: ${population.current}/${population.max} (${popStatus})`;

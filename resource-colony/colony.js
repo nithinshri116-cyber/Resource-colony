@@ -272,7 +272,7 @@
             }
 
             // Check Rover Resource Deposit at Colony Base (Command Hub)
-            if (this.hub && player && player.getCargoTotal() > 0.2) {
+            if (this.hub && player && player.getCargoTotal() > 0) {
                 const dHub = RC.Physics.dist(player.x, player.y, this.hub.x, this.hub.y);
                 if (dHub <= this.depositRadius) {
                     this.depositFromPlayer(player, game);
