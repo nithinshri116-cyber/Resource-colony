@@ -136,21 +136,108 @@
 
     <!-- MAIN MENU OVERLAY -->
     <section id="screen-menu" class="overlay-screen menu-screen">
-        <div class="menu-backdrop" style="background-image: url('assets/images/planet-backdrop.svg');"></div>
-        <div class="menu-container">
-            <div class="menu-header">
-                <img src="assets/images/colony-emblem.svg" alt="Resource Colony Emblem" class="menu-emblem" />
-                <div>
-                    <h1>RESOURCE COLONY</h1>
-                    <p class="tagline">2D Exoplanet Strategy &amp; Survival</p>
-                </div>
-                <div class="menu-top-actions">
-                    <button id="btn-open-manual" class="btn-secondary">Field Manual</button>
-                    <button id="btn-open-settings" class="btn-secondary">Settings</button>
-                </div>
-            </div>
+        <div class="menu-hud-grid"></div>
+        <div class="menu-scanlines"></div>
 
-            <div class="menu-section-title">Select Deployment Sector</div>
+        <!-- Tactical Corner Frame & Live Orbital Telemetry -->
+        <div class="hud-corner tl"></div>
+        <div class="hud-corner tr"></div>
+        <div class="hud-corner bl"></div>
+        <div class="hud-corner br"></div>
+
+        <div class="menu-top-telemetry">
+            <span class="telemetry-dot"></span>
+            <span>ORBITAL LINK // ACTIVE</span>
+            <span class="telemetry-sep">|</span>
+            <span id="menu-diff-badge">DIFFICULTY: NORMAL</span>
+        </div>
+
+        <div class="menu-stage">
+            <div class="menu-command-panel">
+                <div class="title-lockup">
+                    <div class="emblem-orbit">
+                        <div class="emblem-ring"></div>
+                        <img src="assets/images/colony-emblem.svg" alt="Resource Colony Emblem" class="menu-emblem" />
+                    </div>
+                    <div class="title-text">
+                        <div class="title-eyebrow">EXO-FRONTIER STRATEGY · SURVIVAL</div>
+                        <h1 class="game-title">RESOURCE COLONY</h1>
+                        <p class="tagline">Harvest the frontier. Power the grid. Hold the perimeter.</p>
+                    </div>
+                </div>
+
+                <nav class="menu-nav" aria-label="Main Menu">
+                    <button id="btn-play" class="menu-cmd-btn primary">
+                        <span class="cmd-accent"></span>
+                        <span class="cmd-icon">▶</span>
+                        <span class="cmd-body">
+                            <span class="cmd-label">PLAY</span>
+                            <span id="btn-play-sub" class="cmd-sub">DEPLOY · SECTOR 1</span>
+                        </span>
+                        <span class="cmd-arrow">»</span>
+                    </button>
+
+                    <button id="btn-open-levels" class="menu-cmd-btn">
+                        <span class="cmd-accent"></span>
+                        <span class="cmd-icon">◈</span>
+                        <span class="cmd-body">
+                            <span class="cmd-label">LEVEL SELECTION</span>
+                            <span class="cmd-sub">CAMPAIGN SECTORS &amp; ENDLESS</span>
+                        </span>
+                        <span class="cmd-arrow">›</span>
+                    </button>
+
+                    <button id="btn-open-manual" class="menu-cmd-btn">
+                        <span class="cmd-accent"></span>
+                        <span class="cmd-icon">☰</span>
+                        <span class="cmd-body">
+                            <span class="cmd-label">INSTRUCTIONS</span>
+                            <span class="cmd-sub">CONTROLS &amp; COLONY BRIEFING</span>
+                        </span>
+                        <span class="cmd-arrow">›</span>
+                    </button>
+
+                    <button id="btn-menu-sound" class="menu-cmd-btn sound-toggle">
+                        <span class="cmd-accent"></span>
+                        <span id="menu-sound-icon" class="cmd-icon">🔊</span>
+                        <span class="cmd-body">
+                            <span class="cmd-label">SOUND: <span id="menu-sound-state">ON</span></span>
+                            <span class="cmd-sub">MASTER AUDIO &amp; SYNTH</span>
+                        </span>
+                        <span id="menu-sound-led" class="sound-led on"></span>
+                    </button>
+
+                    <button id="btn-open-settings" class="menu-cmd-btn">
+                        <span class="cmd-accent"></span>
+                        <span class="cmd-icon">⚙</span>
+                        <span class="cmd-body">
+                            <span class="cmd-label">SETTINGS</span>
+                            <span class="cmd-sub">AUDIO, DISPLAY &amp; DIFFICULTY</span>
+                        </span>
+                        <span class="cmd-arrow">›</span>
+                    </button>
+                </nav>
+            </div>
+        </div>
+
+        <footer class="menu-footer-bar">
+            <div class="telemetry-stat"><span>SECTORS SECURED</span><strong id="menu-stat-sectors">0 / 5</strong></div>
+            <div class="telemetry-stat"><span>RESOURCES HARVESTED</span><strong id="menu-stat-mined">0</strong></div>
+            <div class="telemetry-stat"><span>HOSTILES REPELLED</span><strong id="menu-stat-kills">0</strong></div>
+            <div class="telemetry-stat right"><span>VERSION</span><strong>v1.0 // OFFLINE READY</strong></div>
+        </footer>
+    </section>
+
+    <!-- LEVEL SELECTION MODAL -->
+    <section id="modal-levels" class="overlay-screen hidden">
+        <div class="modal-card xwide sector-modal">
+            <div class="modal-header-row">
+                <div>
+                    <div class="title-eyebrow">PLANETARY DEPLOYMENT GRID</div>
+                    <h2>SELECT DEPLOYMENT SECTOR</h2>
+                </div>
+                <button id="btn-close-levels" class="btn-secondary">← Back</button>
+            </div>
             <div id="level-grid" class="level-grid"></div>
         </div>
     </section>

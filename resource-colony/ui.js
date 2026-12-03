@@ -15,11 +15,15 @@
             this._bindEvents();
             this.renderLevelSelect();
             this.syncSettingsUI();
+            this.syncMenuTelemetry();
         }
 
         _cacheElements() {
             const ids = [
-                'screen-menu', 'screen-gameover', 'screen-pause', 'modal-settings', 'modal-manual',
+                'screen-menu', 'screen-gameover', 'screen-pause', 'modal-settings', 'modal-manual', 'modal-levels',
+                'btn-play', 'btn-play-sub', 'btn-open-levels', 'btn-close-levels', 'btn-menu-sound',
+                'menu-sound-icon', 'menu-sound-state', 'menu-sound-led', 'menu-diff-badge',
+                'menu-stat-sectors', 'menu-stat-mined', 'menu-stat-kills',
                 'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass',
                 'hud-power', 'hud-power-pill', 'hud-hp-bar', 'hud-hp-text',
                 'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-bar', 'hud-hub-text',
@@ -42,13 +46,21 @@
 
         _bindEvents() {
             this.els['btn-pause'].addEventListener('click', () => this.game.togglePause());
-            this.els['btn-mute'].addEventListener('click', () => {
-                const s = this.game.storage.getSettings();
-                const next = s.masterVolume > 0 ? 0 : 0.7;
-                this.game.storage.updateSettings({ masterVolume: next });
-                this.game.audio.syncVolumes();
-                this.syncSettingsUI();
+            this.els['btn-mute'].addEventListener('click', () => this.toggleSoundMute());
+            this.els['btn-menu-sound'].addEventListener('click', () => this.toggleSoundMute());
+
+            this.els['btn-play'].addEventListener('click', () => {
+                this.game.audio.unlock();
+                this.game.audio.play('build');
+                const targetSector = this.game.storage.data.unlockedLevel || 1;
+                this.game.startLevel(targetSector);
             });
+
+            this.els['btn-open-levels'].addEventListener('click', () => {
+                this.renderLevelSelect();
+                this.toggleModal('modal-levels', true);
+            });
+            this.els['btn-close-levels'].addEventListener('click', () => this.toggleModal('modal-levels', false));
 
             this.els['btn-call-wave'].addEventListener('click', () => {
                 this.game.hazards.callWaveEarly(this.game);
@@ -129,24 +141,67 @@
             });
             this.els['setting-difficulty'].addEventListener('change', (e) => {
                 this.game.storage.updateSettings({ difficulty: e.target.value });
+                this.syncMenuTelemetry();
             });
             this.els['btn-reset-save'].addEventListener('click', () => {
                 this.game.storage.resetAll();
                 this.renderLevelSelect();
                 this.syncSettingsUI();
+                this.syncMenuTelemetry();
                 this.showToast('Campaign progress & settings reset.', 'info');
             });
         }
 
+        toggleSoundMute() {
+            this.game.audio.unlock();
+            const s = this.game.storage.getSettings();
+            const next = s.masterVolume > 0 ? 0 : (this._lastVolume || 0.7);
+            if (s.masterVolume > 0) this._lastVolume = s.masterVolume;
+            this.game.storage.updateSettings({ masterVolume: next });
+            this.game.audio.syncVolumes();
+            this.syncSettingsUI();
+            if (next > 0) this.game.audio.play('pickup');
+        }
+
         syncSettingsUI() {
             const s = this.game.storage.getSettings();
+            const isOn = s.masterVolume > 0;
             this.els['setting-master'].value = s.masterVolume;
             this.els['setting-sfx'].value = s.sfxVolume;
             this.els['setting-music'].checked = s.musicEnabled;
             this.els['setting-shake'].checked = s.screenShake;
             this.els['setting-grid'].checked = s.showGrid;
             this.els['setting-difficulty'].value = s.difficulty;
-            this.els['btn-mute'].textContent = s.masterVolume > 0 ? '🔊' : '🔇';
+            this.els['btn-mute'].textContent = isOn ? '🔊' : '🔇';
+
+            if (this.els['menu-sound-state']) {
+                this.els['menu-sound-state'].textContent = isOn ? 'ON' : 'OFF';
+                this.els['menu-sound-icon'].textContent = isOn ? '🔊' : '🔇';
+                this.els['menu-sound-led'].className = `sound-led ${isOn ? 'on' : 'off'}`;
+            }
+        }
+
+        syncMenuTelemetry() {
+            const data = this.game.storage.data;
+            const unlocked = data.unlockedLevel || 1;
+            const clearedCount = Object.keys(data.completedLevels || {}).filter((k) => k !== 'endless').length;
+            const diff = (data.settings && data.settings.difficulty ? data.settings.difficulty : 'normal').toUpperCase();
+
+            if (this.els['btn-play-sub']) {
+                this.els['btn-play-sub'].textContent = clearedCount > 0 ? `CONTINUE · SECTOR ${unlocked}` : 'DEPLOY · SECTOR 1';
+            }
+            if (this.els['menu-diff-badge']) {
+                this.els['menu-diff-badge'].textContent = `DIFFICULTY: ${diff}`;
+            }
+            if (this.els['menu-stat-sectors']) {
+                this.els['menu-stat-sectors'].textContent = `${clearedCount} / 5`;
+            }
+            if (this.els['menu-stat-mined']) {
+                this.els['menu-stat-mined'].textContent = Math.floor((data.stats && data.stats.totalResourcesMined) || 0).toLocaleString();
+            }
+            if (this.els['menu-stat-kills']) {
+                this.els['menu-stat-kills'].textContent = Math.floor((data.stats && data.stats.totalEnemiesDefeated) || 0).toLocaleString();
+            }
         }
 
         toggleModal(id, show) {
@@ -157,14 +212,20 @@
 
         showMenu() {
             this.renderLevelSelect();
+            this.syncMenuTelemetry();
+            this.syncSettingsUI();
             this.els['screen-menu'].classList.remove('hidden');
             this.els['hud'].classList.add('hidden');
             this.els['screen-pause'].classList.add('hidden');
             this.els['screen-gameover'].classList.add('hidden');
+            this.els['modal-levels'].classList.add('hidden');
         }
 
         showGameHUD() {
             this.els['screen-menu'].classList.add('hidden');
+            this.els['modal-levels'].classList.add('hidden');
+            this.els['modal-manual'].classList.add('hidden');
+            this.els['modal-settings'].classList.add('hidden');
             this.els['hud'].classList.remove('hidden');
             this.els['screen-pause'].classList.add('hidden');
             this.els['screen-gameover'].classList.add('hidden');

@@ -48,6 +48,8 @@
                 rightMouseDown: false
             };
 
+            this.menuScene = this._createMenuScene();
+
             this.ui = new RC.UIManager(this);
             this._bindInputs();
             this._handleResize();
@@ -79,6 +81,12 @@
                 this.input.keys[e.code] = true;
 
                 if (e.code === 'Escape') {
+                    if (this.state === 'menu') {
+                        this.ui.toggleModal('modal-levels', false);
+                        this.ui.toggleModal('modal-manual', false);
+                        this.ui.toggleModal('modal-settings', false);
+                        return;
+                    }
                     if (this.buildMode) {
                         this.buildMode = null;
                         return;
@@ -121,6 +129,13 @@
 
             window.addEventListener('keyup', (e) => {
                 this.input.keys[e.code] = false;
+            });
+
+            window.addEventListener('mousemove', (e) => {
+                const nx = (e.clientX / Math.max(1, window.innerWidth)) - 0.5;
+                const ny = (e.clientY / Math.max(1, window.innerHeight)) - 0.5;
+                this.menuScene.targetParallaxX = nx;
+                this.menuScene.targetParallaxY = ny;
             });
 
             this.canvas.addEventListener('mousemove', (e) => {
@@ -566,20 +581,294 @@
             lCtx.fill();
         }
 
+        _createMenuScene() {
+            const stars = [];
+            const palette = ['#e2e8f0', '#bae6fd', '#fde68a', '#c4b5fd'];
+            for (let i = 0; i < 165; i++) {
+                const layer = i % 3; // 0: far, 1: mid, 2: near
+                stars.push({
+                    u: ((i * 7919 + 104729) % 10000) / 10000,
+                    v: ((i * 6271 + 32452) % 10000) / 10000,
+                    size: layer === 0 ? 1.1 : layer === 1 ? 1.7 : 2.4,
+                    speed: layer === 0 ? 0.004 : layer === 1 ? 0.009 : 0.017,
+                    twinklePhase: i * 0.73,
+                    twinkleSpeed: 1.2 + (i % 5) * 0.45,
+                    color: palette[i % palette.length],
+                    layer
+                });
+            }
+
+            const shuttles = [
+                { u: 0.12, v: 0.24, speed: 0.018, scale: 1.0, hue: '#38bdf8' },
+                { u: 0.65, v: 0.44, speed: 0.012, scale: 0.75, hue: '#f59e0b' },
+                { u: 0.35, v: 0.62, speed: 0.022, scale: 0.6, hue: '#22d3ee' }
+            ];
+
+            return {
+                stars,
+                shuttles,
+                parallaxX: 0,
+                parallaxY: 0,
+                targetParallaxX: 0,
+                targetParallaxY: 0
+            };
+        }
+
         _renderMenuBackdrop(t) {
             const ctx = this.ctx;
             const w = this.canvas.width;
             const h = this.canvas.height;
-            ctx.fillStyle = '#020617';
+            const scene = this.menuScene;
+
+            // Smooth mouse parallax interpolation
+            scene.parallaxX += (scene.targetParallaxX - scene.parallaxX) * 0.06;
+            scene.parallaxY += (scene.targetParallaxY - scene.parallaxY) * 0.06;
+            const px = scene.parallaxX;
+            const py = scene.parallaxY;
+
+            // 1. Deep space gradient + cosmic nebula
+            const bgGrad = ctx.createLinearGradient(0, 0, w * 0.4, h);
+            bgGrad.addColorStop(0, '#020617');
+            bgGrad.addColorStop(0.55, '#071326');
+            bgGrad.addColorStop(1, '#0b1c2e');
+            ctx.fillStyle = bgGrad;
             ctx.fillRect(0, 0, w, h);
 
-            // Subtle drifting stars on menu canvas
-            ctx.fillStyle = 'rgba(148, 163, 184, 0.45)';
-            for (let i = 0; i < 65; i++) {
-                const x = ((i * 197 + t * (6 + (i % 4) * 3)) % (w + 20)) - 10;
-                const y = (i * 113) % h;
-                ctx.fillRect(x, y, (i % 3) + 1, (i % 3) + 1);
+            const neb1 = ctx.createRadialGradient(w * 0.72 - px * 24, h * 0.34 - py * 24, 20, w * 0.72, h * 0.34, Math.max(w, h) * 0.52);
+            neb1.addColorStop(0, 'rgba(14, 116, 144, 0.34)');
+            neb1.addColorStop(0.5, 'rgba(30, 58, 138, 0.14)');
+            neb1.addColorStop(1, 'rgba(2, 6, 23, 0)');
+            ctx.fillStyle = neb1;
+            ctx.fillRect(0, 0, w, h);
+
+            const neb2 = ctx.createRadialGradient(w * 0.25 - px * 15, h * 0.85 - py * 15, 10, w * 0.25, h * 0.85, Math.max(w, h) * 0.42);
+            neb2.addColorStop(0, 'rgba(245, 158, 11, 0.13)');
+            neb2.addColorStop(1, 'rgba(2, 6, 23, 0)');
+            ctx.fillStyle = neb2;
+            ctx.fillRect(0, 0, w, h);
+
+            // 2. Multi-layer parallax twinkling stars
+            for (const s of scene.stars) {
+                const driftX = (s.u + t * s.speed) % 1;
+                const sx = driftX * w - px * (8 + s.layer * 14);
+                const sy = s.v * h - py * (6 + s.layer * 10);
+                const twinkle = 0.45 + 0.55 * Math.sin(t * s.twinkleSpeed + s.twinklePhase);
+                ctx.globalAlpha = 0.25 + twinkle * 0.7;
+                ctx.fillStyle = s.color;
+                ctx.beginPath();
+                ctx.arc((sx + w) % w, (sy + h) % h, s.size * 0.55, 0, Math.PI * 2);
+                ctx.fill();
             }
+            ctx.globalAlpha = 1;
+
+            // Periodic shooting star
+            const meteorCycle = t % 9;
+            if (meteorCycle < 1.15) {
+                const p = meteorCycle / 1.15;
+                const mx = w * (0.28 + p * 0.38);
+                const my = h * (0.08 + p * 0.18);
+                const grad = ctx.createLinearGradient(mx, my, mx - 90, my - 42);
+                grad.addColorStop(0, 'rgba(186, 230, 253, 0.95)');
+                grad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+                ctx.strokeStyle = grad;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(mx, my);
+                ctx.lineTo(mx - 90, my - 42);
+                ctx.stroke();
+            }
+
+            // 3. Distant secondary amber planet
+            const p2x = w * 0.48 - px * 22;
+            const p2y = h * 0.20 - py * 18 + Math.sin(t * 0.35) * 4;
+            const p2r = Math.min(w, h) * 0.045;
+            const p2Grad = ctx.createRadialGradient(p2x - p2r * 0.35, p2y - p2r * 0.35, p2r * 0.1, p2x, p2y, p2r);
+            p2Grad.addColorStop(0, '#fcd34d');
+            p2Grad.addColorStop(0.55, '#d97706');
+            p2Grad.addColorStop(1, '#451a03');
+            ctx.fillStyle = p2Grad;
+            ctx.beginPath();
+            ctx.arc(p2x, p2y, p2r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // 4. Hero Ringed Exoplanet (Right side showcase)
+            const heroR = Math.max(85, Math.min(w, h) * 0.175);
+            const heroX = w * 0.74 - px * 38;
+            const heroY = h * 0.42 - py * 32 + Math.sin(t * 0.28) * 7;
+
+            // Orbiting moon behind/front calculation
+            const moonOrbit = t * 0.22;
+            const moonX = heroX + Math.cos(moonOrbit) * heroR * 1.95;
+            const moonY = heroY + Math.sin(moonOrbit) * heroR * 0.42;
+            const moonBehind = Math.sin(moonOrbit) < 0;
+
+            if (moonBehind) this._drawMenuMoon(ctx, moonX, moonY, heroR * 0.17);
+
+            // Back half of planetary rings
+            this._drawPlanetRingHalf(ctx, heroX, heroY, heroR, -0.30, true);
+
+            // Atmospheric halo
+            const halo = ctx.createRadialGradient(heroX, heroY, heroR * 0.85, heroX, heroY, heroR * 1.38);
+            halo.addColorStop(0, 'rgba(56, 189, 248, 0.28)');
+            halo.addColorStop(1, 'rgba(56, 189, 248, 0)');
+            ctx.fillStyle = halo;
+            ctx.beginPath();
+            ctx.arc(heroX, heroY, heroR * 1.38, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Planet body with drifting cloud bands clipped inside
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(heroX, heroY, heroR, 0, Math.PI * 2);
+            ctx.clip();
+
+            const planetGrad = ctx.createRadialGradient(heroX - heroR * 0.38, heroY - heroR * 0.35, heroR * 0.12, heroX, heroY, heroR * 1.05);
+            planetGrad.addColorStop(0, '#7dd3fc');
+            planetGrad.addColorStop(0.45, '#0284c7');
+            planetGrad.addColorStop(0.82, '#0c4a6e');
+            planetGrad.addColorStop(1, '#020617');
+            ctx.fillStyle = planetGrad;
+            ctx.fillRect(heroX - heroR, heroY - heroR, heroR * 2, heroR * 2);
+
+            // Slowly drifting atmospheric cloud bands
+            ctx.fillStyle = 'rgba(186, 230, 253, 0.13)';
+            for (let b = -3; b <= 3; b++) {
+                const bandY = heroY + b * heroR * 0.24;
+                const drift = ((t * (10 + (b % 2) * 5)) % (heroR * 2.4)) - heroR * 1.2;
+                ctx.beginPath();
+                ctx.ellipse(heroX + drift, bandY, heroR * 0.85, heroR * 0.065, -0.15, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Subtle colony city lights on planet's night limb
+            ctx.fillStyle = 'rgba(253, 224, 71, 0.55)';
+            for (let c = 0; c < 9; c++) {
+                const lx = heroX + heroR * (0.28 + (c % 3) * 0.14);
+                const ly = heroY + heroR * (-0.3 + c * 0.09);
+                ctx.fillRect(lx, ly, 2, 2);
+            }
+            ctx.restore();
+
+            // Front half of planetary rings
+            this._drawPlanetRingHalf(ctx, heroX, heroY, heroR, -0.30, false);
+
+            if (!moonBehind) this._drawMenuMoon(ctx, moonX, moonY, heroR * 0.17);
+
+            // Orbital station blip circling planet
+            const satA = -t * 0.55;
+            const satX = heroX + Math.cos(satA) * heroR * 1.28;
+            const satY = heroY + Math.sin(satA) * heroR * 0.55;
+            ctx.fillStyle = '#e0f2fe';
+            ctx.fillRect(satX - 3, satY - 1.5, 6, 3);
+            if (Math.sin(t * 6) > 0.2) {
+                ctx.fillStyle = '#22d3ee';
+                ctx.beginPath();
+                ctx.arc(satX, satY, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 5. Drifting colony cargo shuttles
+            for (const sh of scene.shuttles) {
+                const sx = (((sh.u + t * sh.speed) % 1.2) - 0.1) * w - px * 28;
+                const sy = sh.v * h + Math.sin(t * 0.8 + sh.u * 10) * 8 - py * 20;
+                ctx.save();
+                ctx.translate(sx, sy);
+                ctx.scale(sh.scale, sh.scale);
+
+                const trail = ctx.createLinearGradient(0, 0, -48, 0);
+                trail.addColorStop(0, sh.hue);
+                trail.addColorStop(1, 'rgba(0,0,0,0)');
+                ctx.strokeStyle = trail;
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-4, 0);
+                ctx.lineTo(-48, 0);
+                ctx.stroke();
+
+                ctx.fillStyle = '#e2e8f0';
+                ctx.beginPath();
+                ctx.moveTo(9, 0);
+                ctx.lineTo(-6, -4);
+                ctx.lineTo(-4, 0);
+                ctx.lineTo(-6, 4);
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 6. Foreground Exoplanet Colony Horizon Silhouette
+            const baseH = h * 0.90 - py * 14;
+            ctx.fillStyle = '#030816';
+            ctx.beginPath();
+            ctx.moveTo(0, h);
+            ctx.lineTo(0, baseH);
+            ctx.lineTo(w * 0.15, baseH - 18);
+            ctx.lineTo(w * 0.34, baseH + 8);
+            ctx.lineTo(w * 0.58, baseH - 12);
+            ctx.lineTo(w * 0.78, baseH - 26);
+            ctx.lineTo(w, baseH + 4);
+            ctx.lineTo(w, h);
+            ctx.closePath();
+            ctx.fill();
+
+            // Distant Colony Dome & Command Spire silhouettes on right horizon
+            const domeX = w * 0.76 - px * 14;
+            const domeY = baseH - 18;
+            ctx.fillStyle = '#071324';
+            ctx.beginPath();
+            ctx.arc(domeX, domeY, 34, Math.PI, 0);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(34, 211, 238, 0.35)';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(domeX, domeY, 34, Math.PI, 0);
+            ctx.stroke();
+
+            // Antenna spire + pulsing beacon
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.moveTo(domeX + 46, domeY + 4);
+            ctx.lineTo(domeX + 46, domeY - 46);
+            ctx.stroke();
+
+            const beaconAlpha = 0.4 + 0.6 * Math.abs(Math.sin(t * 2.4));
+            ctx.fillStyle = `rgba(34, 211, 238, ${beaconAlpha})`;
+            ctx.beginPath();
+            ctx.arc(domeX + 46, domeY - 48, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        _drawPlanetRingHalf(ctx, x, y, r, tilt, isBack) {
+            ctx.save();
+            ctx.translate(x, y);
+            ctx.rotate(tilt);
+            const start = isBack ? Math.PI : 0;
+            const end = isBack ? Math.PI * 2 : Math.PI;
+
+            ctx.strokeStyle = isBack ? 'rgba(56, 189, 248, 0.22)' : 'rgba(103, 232, 249, 0.48)';
+            ctx.lineWidth = 9;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 1.78, r * 0.42, 0, start, end);
+            ctx.stroke();
+
+            ctx.strokeStyle = isBack ? 'rgba(14, 165, 233, 0.16)' : 'rgba(186, 230, 253, 0.35)';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            ctx.ellipse(0, 0, r * 1.52, r * 0.34, 0, start, end);
+            ctx.stroke();
+            ctx.restore();
+        }
+
+        _drawMenuMoon(ctx, x, y, r) {
+            const g = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r);
+            g.addColorStop(0, '#e2e8f0');
+            g.addColorStop(0.65, '#64748b');
+            g.addColorStop(1, '#1e293b');
+            ctx.fillStyle = g;
+            ctx.beginPath();
+            ctx.arc(x, y, r, 0, Math.PI * 2);
+            ctx.fill();
         }
     }
 
