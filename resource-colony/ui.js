@@ -25,7 +25,10 @@
                 'menu-sound-icon', 'menu-sound-state', 'menu-sound-led', 'menu-diff-badge',
                 'menu-stat-sectors', 'menu-stat-mined', 'menu-stat-kills',
                 'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass',
-                'hud-power', 'hud-power-pill', 'hud-hp-bar', 'hud-hp-text',
+                'hud-food-card', 'hud-food-val', 'hud-food-bar', 'hud-food-rate',
+                'hud-energy-card', 'hud-energy-val', 'hud-energy-bar', 'hud-energy-rate',
+                'hud-pop-card', 'hud-pop-val', 'hud-pop-bar', 'hud-pop-rate',
+                'hud-hp-bar', 'hud-hp-text',
                 'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-bar', 'hud-hub-text',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
@@ -411,16 +414,17 @@
         }
 
         updateHUD() {
-            const { colony, player, hazards, currentLevel } = this.game;
+            const { colony, player, hazards, currentLevel, resourceSystem } = this.game;
             if (!currentLevel) return;
 
             this.els['hud-ore'].textContent = Math.floor(colony.inventory.ore);
             this.els['hud-crystal'].textContent = Math.floor(colony.inventory.crystal);
             this.els['hud-biomass'].textContent = Math.floor(colony.inventory.biomass);
 
-            // Power
-            this.els['hud-power'].textContent = `${colony.powerSupply} / ${colony.powerDemand}`;
-            this.els['hud-power-pill'].classList.toggle('danger', colony.isBrownout);
+            // Centralized Main Colony Resources (Food, Energy, Population)
+            this._updateMainResourceCard('food', resourceSystem.main.food, 0);
+            this._updateMainResourceCard('energy', resourceSystem.main.energy, 0);
+            this._updateMainResourceCard('pop', resourceSystem.main.population, 0, true);
 
             // Suit HP & O2
             const hpPct = Math.round((player.hp / player.maxHp) * 100);
@@ -485,6 +489,30 @@
 
             // Inspector panel
             this._updateInspector();
+        }
+
+        _updateMainResourceCard(key, res, decimals = 0, isPop = false) {
+            const card = this.els[`hud-${key}-card`];
+            const valEl = this.els[`hud-${key}-val`];
+            const barEl = this.els[`hud-${key}-bar`];
+            const rateEl = this.els[`hud-${key}-rate`];
+            if (!card || !valEl || !barEl || !rateEl) return;
+
+            const cur = isPop ? res.current : Math.round(res.current);
+            const max = Math.round(res.max);
+            valEl.textContent = `${cur}/${max}`;
+
+            const pct = max > 0 ? Math.max(0, Math.min(100, (res.current / max) * 100)) : 0;
+            barEl.style.width = `${pct}%`;
+
+            const net = res.netRate;
+            const sign = net >= 0 ? '+' : '';
+            rateEl.textContent = `${sign}${net.toFixed(1)}/s`;
+            rateEl.className = `cres-rate ${net > 0.02 ? 'pos' : net < -0.02 ? 'neg' : 'flat'}`;
+
+            card.title = `Prod: +${res.productionRate.toFixed(2)}/s | Cons: -${res.consumptionRate.toFixed(2)}/s | Cap: ${max}`;
+            card.classList.toggle('critical', res.status === 'critical');
+            card.classList.toggle('low', res.status === 'low');
         }
 
         _updateInspector() {

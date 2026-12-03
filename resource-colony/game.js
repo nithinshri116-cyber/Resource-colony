@@ -19,8 +19,9 @@
 
             this.storage = new RC.StorageManager();
             this.audio = new RC.AudioManager(this.storage);
+            this.resourceSystem = new RC.CentralResourceSystem();
             this.resources = new RC.ResourceManager();
-            this.colony = new RC.ColonyManager();
+            this.colony = new RC.ColonyManager(this.resourceSystem);
             this.player = new RC.Player(640, 420);
             this.hazards = new RC.HazardManager();
 
@@ -406,6 +407,7 @@
 
             this.audio.setAmbientMood(this.isNight, this.hazards.stormIntensity > 0.3);
 
+            this.resourceSystem.update(dt, this.colony.buildings, this.isNight, this.hazards, this);
             this.player.update(dt, this.input, this);
             this.colony.update(dt, this.isNight, this.hazards.enemies, this.player, this);
             this.hazards.update(dt, this);
@@ -422,6 +424,10 @@
             // Win / Loss checks
             if (!this.colony.hub || this.colony.hub.hp <= 0) {
                 this._finishGame(false, 'The Command Hub was destroyed by hostile forces.');
+                return;
+            }
+            if (this.resourceSystem.main.population.current <= 0) {
+                this._finishGame(false, 'Colony population collapsed from Food & Energy depletion.');
                 return;
             }
             if (this.player.hp <= 0) {

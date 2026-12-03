@@ -27,26 +27,50 @@
     <div id="hud" class="hidden">
         <!-- Top Telemetry Bar -->
         <header class="hud-top">
-            <div class="hud-group resources-group">
-                <div class="res-pill ore" title="Iron Ore">
-                    <span class="res-icon">◆</span>
-                    <span id="hud-ore">0</span>
-                    <small>ORE</small>
+            <div class="hud-group main-resources-group">
+                <div id="hud-food-card" class="colony-res-card food" title="Food supports population survival">
+                    <div class="cres-top">
+                        <span class="cres-label">🌾 FOOD</span>
+                        <span id="hud-food-val" class="cres-val">55/120</span>
+                    </div>
+                    <div class="bar-track thin"><div id="hud-food-bar" class="bar-fill food"></div></div>
+                    <div id="hud-food-rate" class="cres-rate">+0.3/s</div>
                 </div>
-                <div class="res-pill crystal" title="Aether Crystal">
-                    <span class="res-icon">❖</span>
-                    <span id="hud-crystal">0</span>
-                    <small>CRYSTAL</small>
+
+                <div id="hud-energy-card" class="colony-res-card energy" title="Energy supports colony operations">
+                    <div class="cres-top">
+                        <span class="cres-label">⚡ ENERGY</span>
+                        <span id="hud-energy-val" class="cres-val">75/150</span>
+                    </div>
+                    <div class="bar-track thin"><div id="hud-energy-bar" class="bar-fill energy"></div></div>
+                    <div id="hud-energy-rate" class="cres-rate">+2.1/s</div>
                 </div>
-                <div class="res-pill biomass" title="Alien Biomass">
-                    <span class="res-icon">✦</span>
-                    <span id="hud-biomass">0</span>
-                    <small>BIOMASS</small>
+
+                <div id="hud-pop-card" class="colony-res-card pop" title="Population grows with Food &amp; Energy surplus">
+                    <div class="cres-top">
+                        <span class="cres-label">👥 POP</span>
+                        <span id="hud-pop-val" class="cres-val">6/12</span>
+                    </div>
+                    <div class="bar-track thin"><div id="hud-pop-bar" class="bar-fill pop"></div></div>
+                    <div id="hud-pop-rate" class="cres-rate">+0.2/s</div>
                 </div>
-                <div id="hud-power-pill" class="res-pill power" title="Colony Power Supply / Demand">
-                    <span class="res-icon">⚡</span>
-                    <span id="hud-power">0 / 0</span>
-                    <small>PWR</small>
+
+                <div class="materials-compact">
+                    <div class="res-pill ore" title="Iron Ore">
+                        <span class="res-icon">◆</span>
+                        <span id="hud-ore">0</span>
+                        <small>ORE</small>
+                    </div>
+                    <div class="res-pill crystal" title="Aether Crystal">
+                        <span class="res-icon">❖</span>
+                        <span id="hud-crystal">0</span>
+                        <small>CRY</small>
+                    </div>
+                    <div class="res-pill biomass" title="Alien Biomass (also boosts Food)">
+                        <span class="res-icon">✦</span>
+                        <span id="hud-biomass">0</span>
+                        <small>BIO</small>
+                    </div>
                 </div>
             </div>
 
@@ -297,12 +321,12 @@
                     </ul>
                 </div>
                 <div>
-                    <h3>Survival Strategy</h3>
+                    <h3>Colony Survival &amp; Resources</h3>
                     <ul>
-                        <li><b>Oxygen:</b> Leaving Command Hub or Oxygen Dome rings drains O2—faster at night or in dust storms!</li>
-                        <li><b>Power Grid:</b> Keep Power Supply ≥ Demand. Brownouts slow turrets, harvesters, and shrink O2 domes.</li>
-                        <li><b>Automation:</b> Build <i>Auto-Harvesters</i> early so drones gather Ore &amp; Crystal while you defend.</li>
-                        <li><b>Upgrades:</b> Click any structure to upgrade up to Lv.3, repair, or salvage for 50% Ore/Crystal.</li>
+                        <li><b>Food:</b> Sustains your population. Produced by the Hub &amp; Oxygen/Bio-Domes, or boosted by harvesting Biomass.</li>
+                        <li><b>Energy:</b> Powers turrets, harvesters, and life support. Build Solar Arrays and Crystal Reactors to store reserve battery.</li>
+                        <li><b>Population:</b> Grows when Food &amp; Energy are healthy (boosting colony efficiency), and declines during famine or blackouts.</li>
+                        <li><b>Oxygen &amp; Upgrades:</b> Stay inside cyan O2 rings; click structures to upgrade up to Lv.3 or salvage for 50%.</li>
                     </ul>
                 </div>
             </div>

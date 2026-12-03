@@ -327,5 +327,209 @@
         }
     }
 
+    /**
+     * Centralized Resource Management System
+     * Owns the three main colony survival resources (Food, Energy, Population)
+     * plus construction materials (Ore, Crystal, Biomass) and enforces all
+     * capacities, production rates, consumption rates, and interdependencies.
+     */
+    class CentralResourceSystem {
+        constructor() {
+            this.reset();
+        }
+
+        reset(startingMaterials = { ore: 100, crystal: 25, biomass: 25 }) {
+            const cr = RC.CONFIG.COLONY_RESOURCES;
+            this.materials = {
+                ore: startingMaterials.ore || 0,
+                crystal: startingMaterials.crystal || 0,
+                biomass: startingMaterials.biomass || 0
+            };
+
+            this.main = {
+                food: {
+                    current: cr.food.initial,
+                    max: 120,
+                    productionRate: 0,
+                    consumptionRate: 0,
+                    netRate: 0,
+                    status: 'balanced'
+                },
+                energy: {
+                    current: cr.energy.initial,
+                    max: 150,
+                    productionRate: 0,
+                    consumptionRate: 0,
+                    netRate: 0,
+                    status: 'balanced'
+                },
+                population: {
+                    current: cr.population.initial,
+                    exact: cr.population.initial,
+                    max: 12,
+                    productionRate: 0,
+                    consumptionRate: 0,
+                    netRate: 0,
+                    status: 'balanced'
+                }
+            };
+
+            this.operationalEfficiency = 1.0;
+            this.workforceEfficiency = 1.0;
+            this.isBrownout = false;
+            this._lastFoodWarn = -100;
+            this._lastEnergyWarn = -100;
+        }
+
+        addMaterial(type, amount) {
+            if (!this.materials.hasOwnProperty(type)) return;
+            this.materials[type] = Math.round((this.materials[type] + amount) * 10) / 10;
+
+            // Harvesting alien biomass supplements colony Food supply
+            if (type === 'biomass' && amount > 0) {
+                const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio || 1.25;
+                const foodGain = amount * ratio;
+                this.main.food.current = Math.min(this.main.food.max, this.main.food.current + foodGain);
+            }
+        }
+
+        canAfford(cost) {
+            return (
+                this.materials.ore >= (cost.ore || 0) &&
+                this.materials.crystal >= (cost.crystal || 0) &&
+                this.materials.biomass >= (cost.biomass || 0)
+            );
+        }
+
+        spend(cost) {
+            if (!this.canAfford(cost)) return false;
+            this.materials.ore -= cost.ore || 0;
+            this.materials.crystal -= cost.crystal || 0;
+            this.materials.biomass -= cost.biomass || 0;
+            return true;
+        }
+
+        update(dt, buildings, isNight, hazards, game) {
+            const { BUILDINGS, COLONY_RESOURCES } = RC.CONFIG;
+            const { food, energy, population } = this.main;
+
+            // 1. Aggregate capacities, production, and operational draw from all active buildings
+            let foodMax = 0;
+            let foodProd = 0;
+            let energyMax = 0;
+            let energyProd = 0;
+            let buildingEnergyCons = 0;
+            let popMax = 0;
+
+            for (const b of buildings) {
+                const def = BUILDINGS[b.type];
+                if (!def) continue;
+                const lvScale = 1 + (b.level - 1) * 0.35;
+
+                if (def.foodCap) foodMax += Math.round(def.foodCap * lvScale);
+                if (def.foodProd) foodProd += def.foodProd * lvScale;
+
+                if (def.energyCap) energyMax += Math.round(def.energyCap * lvScale);
+                if (def.energyProd) {
+                    const eRate = isNight && typeof def.energyNightProd === 'number'
+                        ? def.energyNightProd
+                        : def.energyProd;
+                    energyProd += eRate * lvScale;
+                }
+                if (def.energyCons) buildingEnergyCons += def.energyCons;
+
+                if (def.popCap) popMax += Math.round(def.popCap * (b.type === 'hub' ? (1 + (b.level - 1) * 0.5) : lvScale));
+            }
+
+            food.max = Math.max(40, foodMax);
+            energy.max = Math.max(50, energyMax);
+            population.max = Math.max(4, popMax);
+
+            // 2. Population workforce multiplier (healthy extra colonists boost production/operations)
+            const currentPop = Math.max(0, population.current);
+            this.workforceEfficiency = 1 + Math.min(0.35, Math.max(0, currentPop - 4) * 0.025);
+
+            // 3. Calculate Energy consumption (buildings + colonist life support + storm filtration)
+            const stormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
+            const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption;
+            const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor;
+
+            energy.productionRate = energyProd;
+            energy.consumptionRate = totalEnergyCons;
+            energy.netRate = energyProd - totalEnergyCons;
+
+            // Update Energy store
+            energy.current = RC.Physics.clamp(energy.current + energy.netRate * dt, 0, energy.max);
+
+            // Energy supports colony operations: brownout occurs if reserve hits 0 while under-producing
+            this.isBrownout = energy.current <= 0.1 && energyProd < totalEnergyCons;
+            this.operationalEfficiency = this.isBrownout
+                ? RC.Physics.clamp(energyProd / Math.max(0.1, totalEnergyCons), 0.35, 1.0)
+                : 1.0;
+
+            // 4. Calculate Food production & consumption (Food supports population survival)
+            const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency;
+            const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption;
+
+            food.productionRate = effectiveFoodProd;
+            food.consumptionRate = foodCons;
+            food.netRate = effectiveFoodProd - foodCons;
+
+            food.current = RC.Physics.clamp(food.current + food.netRate * dt, 0, food.max);
+
+            // 5. Update Population based on Food and Energy availability
+            const popCfg = COLONY_RESOURCES.population;
+            const hasFoodSurplus = food.current >= popCfg.minFoodThreshold;
+            const hasEnergySurplus = energy.current >= popCfg.minEnergyThreshold;
+
+            let popProd = 0;
+            let popCons = 0;
+
+            if (food.current <= 0.05 || energy.current <= 0.05) {
+                // Starvation or Life-Support Blackout causes population decline
+                if (food.current <= 0.05) popCons += popCfg.starveLossRate;
+                if (energy.current <= 0.05) popCons += popCfg.blackoutLossRate;
+            } else if (hasFoodSurplus && hasEnergySurplus && population.exact < population.max) {
+                // Growth scales with how abundant Food & Energy reserves are
+                const foodRatio = RC.Physics.clamp(food.current / Math.max(1, food.max * 0.45), 0.3, 1.4);
+                const energyRatio = RC.Physics.clamp(energy.current / Math.max(1, energy.max * 0.45), 0.3, 1.4);
+                popProd = popCfg.growthRateBase * Math.min(foodRatio, energyRatio);
+            }
+
+            population.productionRate = popProd;
+            population.consumptionRate = popCons;
+            population.netRate = popProd - popCons;
+
+            const prevPopInt = population.current;
+            population.exact = RC.Physics.clamp(population.exact + population.netRate * dt, 0, population.max);
+            population.current = Math.min(population.max, Math.floor(population.exact + 0.0001));
+
+            if (game && game.elapsedTime > 2) {
+                if (population.current > prevPopInt && game.colony.hub) {
+                    game.resources.addFloatingText(game.colony.hub.x, game.colony.hub.y - 42, '+1 Colonist', '#38bdf8');
+                } else if (population.current < prevPopInt && game.colony.hub) {
+                    game.resources.addFloatingText(game.colony.hub.x, game.colony.hub.y - 42, '-1 Colonist!', '#f43f5e');
+                }
+
+                if (food.current <= 0.1 && game.elapsedTime - this._lastFoodWarn > 14) {
+                    this._lastFoodWarn = game.elapsedTime;
+                    game.ui.showToast('⚠ Food Depleted! Build Oxygen/Bio-Domes or harvest Biomass!', 'danger');
+                    game.audio.play('alarm');
+                }
+                if (this.isBrownout && game.elapsedTime - this._lastEnergyWarn > 14) {
+                    this._lastEnergyWarn = game.elapsedTime;
+                    game.ui.showToast('⚡ Energy Blackout! Build Solar Arrays or Crystal Reactors!', 'danger');
+                    game.audio.play('alarm');
+                }
+            }
+
+            // 6. Update status flags for HUD indicators
+            food.status = food.current <= 0.1 ? 'critical' : food.current < food.max * 0.2 ? 'low' : food.netRate >= 0 ? 'surplus' : 'balanced';
+            energy.status = this.isBrownout ? 'critical' : energy.current < energy.max * 0.2 ? 'low' : energy.netRate >= 0 ? 'surplus' : 'balanced';
+            population.status = popCons > 0 ? 'critical' : population.current >= population.max ? 'surplus' : popProd > 0 ? 'surplus' : 'balanced';
+        }
+    }
+
+    RC.CentralResourceSystem = CentralResourceSystem;
     RC.ResourceManager = ResourceManager;
 })();

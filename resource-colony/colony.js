@@ -7,12 +7,14 @@
     const RC = (window.RC = window.RC || {});
 
     class ColonyManager {
-        constructor() {
+        constructor(resourceSystem = null) {
+            this.resourceSystem = resourceSystem || new RC.CentralResourceSystem();
             this.reset();
         }
 
         reset(startingResources = { ore: 90, crystal: 20, biomass: 20 }) {
-            this.inventory = { ...startingResources };
+            this.resourceSystem.reset(startingResources);
+            this.inventory = this.resourceSystem.materials;
             this.buildings = [];
             this.drones = [];
             this.projectiles = [];
@@ -56,24 +58,15 @@
         }
 
         addResource(type, amount) {
-            if (!this.inventory.hasOwnProperty(type)) return;
-            this.inventory[type] = Math.round((this.inventory[type] + amount) * 10) / 10;
+            this.resourceSystem.addMaterial(type, amount);
         }
 
         canAfford(cost) {
-            return (
-                this.inventory.ore >= (cost.ore || 0) &&
-                this.inventory.crystal >= (cost.crystal || 0) &&
-                this.inventory.biomass >= (cost.biomass || 0)
-            );
+            return this.resourceSystem.canAfford(cost);
         }
 
         spend(cost) {
-            if (!this.canAfford(cost)) return false;
-            this.inventory.ore -= cost.ore || 0;
-            this.inventory.crystal -= cost.crystal || 0;
-            this.inventory.biomass -= cost.biomass || 0;
-            return true;
+            return this.resourceSystem.spend(cost);
         }
 
         getUpgradeCost(building) {
@@ -265,32 +258,22 @@
             });
             this.repairBeams = [];
 
-            // 1. Recalculate Power & Oxygen balance
-            let supply = 0;
-            let demand = 0;
+            // 1. Sync Energy & Operational Efficiency from CentralResourceSystem
             let o2 = 0;
-
             for (const b of this.buildings) {
                 const def = BUILD_DEFS[b.type];
                 const lvScale = 1 + (b.level - 1) * 0.35;
-                let pDelta = def.powerDelta || 0;
-                if (isNight && typeof def.nightPowerDelta === 'number') {
-                    pDelta = def.nightPowerDelta;
-                }
-                if (pDelta > 0) supply += Math.round(pDelta * lvScale);
-                else if (pDelta < 0) demand += Math.abs(pDelta);
-
                 if (def.o2Delta) o2 += Math.round(def.o2Delta * lvScale);
-
                 if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
                 if (b.buildAnim > 0) b.buildAnim = Math.max(0, b.buildAnim - dt);
             }
 
-            this.powerSupply = supply;
-            this.powerDemand = demand;
+            const energyState = this.resourceSystem.main.energy;
+            this.powerSupply = Math.round(energyState.productionRate * 10) / 10;
+            this.powerDemand = Math.round(energyState.consumptionRate * 10) / 10;
             this.o2Capacity = o2;
-            this.isBrownout = demand > supply;
-            this.powerEfficiency = demand <= supply ? 1 : RC.Physics.clamp(supply / Math.max(1, demand), 0.35, 1);
+            this.isBrownout = this.resourceSystem.isBrownout;
+            this.powerEfficiency = this.resourceSystem.operationalEfficiency * this.resourceSystem.workforceEfficiency;
 
             // 2. Update active buildings (turrets, cryo towers, repair bays, hub heal)
             for (const b of this.buildings) {

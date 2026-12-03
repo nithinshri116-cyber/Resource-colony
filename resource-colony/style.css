@@ -148,6 +148,62 @@ html, body {
 .bar-fill.hp { background: linear-gradient(90deg, #ef4444, #22c55e); }
 .bar-fill.o2 { background: linear-gradient(90deg, #0284c7, #22d3ee); }
 .bar-fill.hub { background: linear-gradient(90deg, #f59e0b, #38bdf8); }
+.bar-fill.food { background: linear-gradient(90deg, #16a34a, #4ade80); }
+.bar-fill.energy { background: linear-gradient(90deg, #0284c7, #fde047); }
+.bar-fill.pop { background: linear-gradient(90deg, #6366f1, #38bdf8); }
+
+.main-resources-group {
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.colony-res-card {
+    min-width: 112px;
+    padding: 5px 9px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    font-variant-numeric: tabular-nums;
+}
+
+.colony-res-card.low {
+    border-color: rgba(245, 158, 11, 0.7);
+}
+.colony-res-card.critical {
+    border-color: var(--accent-red);
+    background: rgba(127, 29, 29, 0.72);
+    animation: pulseWarn 1s infinite alternate;
+}
+
+.cres-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.7rem;
+    font-weight: 700;
+    margin-bottom: 3px;
+}
+
+.cres-label { color: #e2e8f0; }
+.cres-val { color: #ffffff; }
+
+.bar-track.thin { height: 5px; margin-bottom: 2px; }
+
+.cres-rate {
+    font-size: 0.65rem;
+    font-weight: 700;
+    text-align: right;
+}
+.cres-rate.pos { color: #4ade80; }
+.cres-rate.neg { color: #fb7185; }
+.cres-rate.flat { color: #94a3b8; }
+
+.materials-compact {
+    display: flex;
+    gap: 5px;
+}
 
 .zone-badge {
     font-style: normal;

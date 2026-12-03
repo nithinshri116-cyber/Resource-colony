@@ -48,6 +48,26 @@
             PICKUP_MAGNET_RADIUS: 95
         },
 
+        COLONY_RESOURCES: {
+            food: {
+                initial: 55,
+                perPopConsumption: 0.28, // Food consumed per colonist per second
+                biomassToFoodRatio: 1.25 // Collecting 1 Biomass also adds +1.25 Food
+            },
+            energy: {
+                initial: 75,
+                perPopConsumption: 0.22 // Life-support energy consumed per colonist per second
+            },
+            population: {
+                initial: 6,
+                minFoodThreshold: 12,    // Food above this allows population growth
+                minEnergyThreshold: 12,  // Energy above this allows population growth
+                growthRateBase: 0.24,    // Max colonists gained per second during surplus
+                starveLossRate: 0.42,    // Colonists lost per second when Food == 0
+                blackoutLossRate: 0.24   // Colonists lost per second when Energy == 0
+            }
+        },
+
         RESOURCES: {
             ore: {
                 id: 'ore',
@@ -85,8 +105,13 @@
                 o2Delta: 22,
                 o2Radius: 190,
                 lightRadius: 260,
+                foodProd: 2.0,
+                foodCap: 120,
+                energyProd: 6.5,
+                energyCap: 150,
+                popCap: 12,
                 buildable: false,
-                description: 'Colony heart. Provides baseline power, oxygen, and healing aura.'
+                description: 'Colony heart. Houses 12 colonists, stores 120 Food & 150 Energy, and sustains baseline life support.'
             },
             solar: {
                 id: 'solar',
@@ -98,12 +123,15 @@
                 cost: { ore: 25, crystal: 0, biomass: 0 },
                 powerDelta: 14,
                 nightPowerDelta: 4,
+                energyProd: 5.5,
+                energyNightProd: 1.6,
+                energyCap: 35,
                 o2Delta: 0,
                 lightRadius: 75,
                 buildable: true,
                 unlockLevel: 1,
                 color: '#38bdf8',
-                description: '+14 Power during day (+4 at night).'
+                description: '+5.5 Energy/s day (+1.6/s night) and +35 Energy battery capacity.'
             },
             o2dome: {
                 id: 'o2dome',
@@ -114,13 +142,17 @@
                 maxHp: 150,
                 cost: { ore: 30, crystal: 0, biomass: 12 },
                 powerDelta: -4,
+                energyCons: 1.6,
+                foodProd: 2.4,
+                foodCap: 40,
+                popCap: 6,
                 o2Delta: 20,
                 o2Radius: 175,
                 lightRadius: 170,
                 buildable: true,
                 unlockLevel: 1,
                 color: '#22d3ee',
-                description: 'Creates a breathable O2 safe zone and boosts colony life support.'
+                description: 'Hydroponic O2 dome: +2.4 Food/s, +40 Food cap, +6 Pop cap, breathable O2 zone.'
             },
             harvester: {
                 id: 'harvester',
@@ -131,12 +163,13 @@
                 maxHp: 160,
                 cost: { ore: 40, crystal: 10, biomass: 0 },
                 powerDelta: -5,
+                energyCons: 1.8,
                 o2Delta: 0,
                 lightRadius: 95,
                 buildable: true,
                 unlockLevel: 1,
                 color: '#10b981',
-                description: 'Deploys an autonomous drone to mine and haul nearby resources.'
+                description: 'Deploys an autonomous drone to mine nearby resources (-1.8 Energy/s).'
             },
             turret: {
                 id: 'turret',
@@ -147,6 +180,7 @@
                 maxHp: 190,
                 cost: { ore: 35, crystal: 12, biomass: 0 },
                 powerDelta: -6,
+                energyCons: 2.0,
                 o2Delta: 0,
                 range: 225,
                 damage: 20,
@@ -155,7 +189,7 @@
                 buildable: true,
                 unlockLevel: 1,
                 color: '#f59e0b',
-                description: 'Automated defense turret firing high-velocity plasma bolts.'
+                description: 'Automated defense turret firing plasma bolts (-2.0 Energy/s).'
             },
             cryo: {
                 id: 'cryo',
@@ -166,6 +200,7 @@
                 maxHp: 210,
                 cost: { ore: 45, crystal: 25, biomass: 0 },
                 powerDelta: -9,
+                energyCons: 3.0,
                 o2Delta: 0,
                 range: 195,
                 damage: 24,
@@ -175,7 +210,7 @@
                 buildable: true,
                 unlockLevel: 2,
                 color: '#a855f7',
-                description: 'Emits chaining shockwaves that damage and slow up to 3 enemies.'
+                description: 'Emits chaining shockwaves that damage & slow up to 3 enemies (-3.0 Energy/s).'
             },
             reactor: {
                 id: 'reactor',
@@ -187,12 +222,15 @@
                 cost: { ore: 55, crystal: 30, biomass: 0 },
                 powerDelta: 34,
                 nightPowerDelta: 34,
+                energyProd: 13.5,
+                energyNightProd: 13.5,
+                energyCap: 80,
                 o2Delta: 0,
                 lightRadius: 165,
                 buildable: true,
                 unlockLevel: 2,
                 color: '#c084fc',
-                description: 'Generates +34 steady Power both day and night.'
+                description: 'Generates +13.5 Energy/s day & night and adds +80 Energy capacity.'
             },
             repairbay: {
                 id: 'repairbay',
@@ -203,6 +241,7 @@
                 maxHp: 170,
                 cost: { ore: 40, crystal: 10, biomass: 18 },
                 powerDelta: -6,
+                energyCons: 2.0,
                 o2Delta: 0,
                 healRange: 185,
                 healRate: 14,
@@ -210,7 +249,7 @@
                 buildable: true,
                 unlockLevel: 1,
                 color: '#34d399',
-                description: 'Automatically repairs nearby structures and player suit.'
+                description: 'Automatically repairs nearby structures & player suit (-2.0 Energy/s).'
             },
             wall: {
                 id: 'wall',
