@@ -168,12 +168,12 @@
             const hub = game.colony.hub;
             const baseX = hub ? hub.x : game.player.x;
             const baseY = hub ? hub.y : game.player.y;
-            const x = RC.Physics.clamp(baseX + (Math.random() - 0.5) * 900, 100, RC.CONFIG.WORLD.WIDTH - 100);
-            const y = RC.Physics.clamp(baseY + (Math.random() - 0.5) * 650, 100, RC.CONFIG.WORLD.HEIGHT - 100);
+            const x = RC.Physics.clamp(baseX + (Math.random() - 0.5) * 860, 80, RC.CONFIG.WORLD.WIDTH - 80);
+            const y = RC.Physics.clamp(baseY + (Math.random() - 0.5) * 460, 95, RC.CONFIG.WORLD.HEIGHT - 110);
             this.meteors.push({
                 x,
                 y,
-                radius: 68,
+                radius: 52,
                 timer: 2.8,
                 maxTimer: 2.8,
                 damage: 55
@@ -181,12 +181,12 @@
         }
 
         _spawnVent(game) {
-            const x = RC.Physics.clamp(game.player.x + (Math.random() - 0.5) * 420, 100, RC.CONFIG.WORLD.WIDTH - 100);
-            const y = RC.Physics.clamp(game.player.y + (Math.random() - 0.5) * 320, 100, RC.CONFIG.WORLD.HEIGHT - 100);
+            const x = RC.Physics.clamp(game.player.x + (Math.random() - 0.5) * 340, 80, RC.CONFIG.WORLD.WIDTH - 80);
+            const y = RC.Physics.clamp(game.player.y + (Math.random() - 0.5) * 260, 95, RC.CONFIG.WORLD.HEIGHT - 110);
             this.vents.push({
                 x,
                 y,
-                radius: 52,
+                radius: 40,
                 phase: 'warn', // 'warn' | 'erupt'
                 timer: 2.0
             });

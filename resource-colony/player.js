@@ -111,9 +111,9 @@
             if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
             if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
-            // 1. Movement
-            let mx = 0;
-            let my = 0;
+            // 1. Movement (keyboard + optional mobile touch joystick)
+            let mx = input.touchMoveX || 0;
+            let my = input.touchMoveY || 0;
             if (input.keys['KeyW'] || input.keys['ArrowUp']) my -= 1;
             if (input.keys['KeyS'] || input.keys['ArrowDown']) my += 1;
             if (input.keys['KeyA'] || input.keys['ArrowLeft']) mx -= 1;
@@ -175,10 +175,10 @@
             // 3. Contextual Actions (Mining, Repairing, Shooting)
             this.activeBeam = null;
 
-            const wantsMine = input.keys['KeyE'];
-            const wantsRepair = input.keys['KeyR'];
+            const wantsMine = input.keys['KeyE'] || input.touchMine;
+            const wantsRepair = input.keys['KeyR'] || input.touchRepair;
             const primaryFire = input.mouseDown && !game.buildMode;
-            const altFire = input.rightMouseDown && !game.buildMode;
+            const altFire = (input.rightMouseDown || input.touchFire) && !game.buildMode;
 
             // Check hovered node or nearest node in range
             const hoverNode = this._findNodeNear(input.mouseWorldX, input.mouseWorldY, 44, game.resources.nodes);

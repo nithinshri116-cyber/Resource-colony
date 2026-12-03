@@ -28,13 +28,16 @@ html, body {
     background: var(--bg-deep);
     color: var(--text-main);
     font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
 }
 
 #game-canvas {
     display: block;
-    width: 100vw;
-    height: 100vh;
     cursor: crosshair;
+    box-shadow: 0 0 60px rgba(2, 6, 23, 0.95);
 }
 
 .hidden {
@@ -963,3 +966,108 @@ button {
 
 .victory-text { color: #34d399; }
 .defeat-text { color: #fb7185; }
+
+/* ==================== TOUCH & MOBILE RESPONSIVENESS ==================== */
+.touch-controls {
+    display: none;
+    position: fixed;
+    left: 14px;
+    right: 14px;
+    bottom: 92px;
+    justify-content: space-between;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 15;
+}
+
+.touch-joystick {
+    pointer-events: auto;
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background: rgba(15, 23, 42, 0.55);
+    border: 2px solid rgba(56, 189, 248, 0.42);
+    display: grid;
+    place-items: center;
+    touch-action: none;
+}
+
+.touch-stick-knob {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    background: rgba(34, 211, 238, 0.72);
+    border: 2px solid #e0f2fe;
+    pointer-events: none;
+}
+
+.touch-actions {
+    pointer-events: auto;
+    display: flex;
+    gap: 8px;
+}
+
+.touch-act-btn {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 2px solid rgba(56, 189, 248, 0.5);
+    background: rgba(15, 23, 42, 0.75);
+    color: #f8fafc;
+    font-size: 0.7rem;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    touch-action: none;
+}
+.touch-act-btn.mine { border-color: #10b981; color: #a7f3d0; }
+.touch-act-btn.fire { border-color: #f43f5e; color: #fecdd3; }
+.touch-act-btn.dash { border-color: #38bdf8; color: #bae6fd; }
+
+.portrait-hint {
+    display: none;
+    position: fixed;
+    top: 72px;
+    left: 50%;
+    transform: translateX(-50%);
+    padding: 5px 12px;
+    background: rgba(15, 23, 42, 0.88);
+    border: 1px solid rgba(245, 158, 11, 0.5);
+    border-radius: 999px;
+    font-size: 0.72rem;
+    color: #fde68a;
+    pointer-events: none;
+    z-index: 20;
+}
+
+@media (pointer: coarse), (max-width: 900px) {
+    .touch-controls { display: flex; }
+    .hotbar-controls-hint { display: none; }
+}
+
+@media (max-width: 1120px) {
+    #hud { padding: 8px 10px; }
+    .hud-top { flex-wrap: wrap; gap: 6px; }
+    .bar-card { min-width: 118px; padding: 5px 8px; }
+    .res-pill { padding: 5px 8px; font-size: 0.85rem; }
+    .wave-card { min-width: 180px; padding: 5px 9px; }
+    .hotbar-btn, .suit-upgrade-btn { min-width: 82px; padding: 6px 8px; }
+    .bld-name { font-size: 0.72rem; }
+}
+
+@media (max-width: 820px) {
+    .hud-top { gap: 4px; }
+    .res-pill small { display: none; }
+    .bar-card { min-width: 96px; }
+    .wave-card { min-width: 145px; font-size: 0.75rem; }
+    .hotbar-wrapper { width: 100%; }
+    .hotbar-row { overflow-x: auto; padding-bottom: 2px; }
+    .build-hotbar { flex-wrap: nowrap; }
+    .inspector-panel { width: 210px; top: auto; bottom: 84px; right: 10px; }
+    .menu-screen { padding: 14px 16px; overflow-y: auto; }
+    .menu-stage { padding-left: 0; }
+    .menu-footer-bar { gap: 12px; padding: 8px 12px; }
+}
+
+@media (max-width: 820px) and (orientation: portrait) {
+    .portrait-hint { display: block; }
+}

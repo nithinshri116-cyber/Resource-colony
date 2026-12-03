@@ -11,15 +11,17 @@
             this.canvas = document.getElementById('game-canvas');
             this.ctx = this.canvas.getContext('2d');
 
-            // Offscreen lighting canvas for smooth Day/Night dynamic radial lights
+            // Offscreen lighting canvas matched to logical 1280x720 arena
             this.lightCanvas = document.createElement('canvas');
+            this.lightCanvas.width = RC.CONFIG.WORLD.WIDTH;
+            this.lightCanvas.height = RC.CONFIG.WORLD.HEIGHT;
             this.lightCtx = this.lightCanvas.getContext('2d');
 
             this.storage = new RC.StorageManager();
             this.audio = new RC.AudioManager(this.storage);
             this.resources = new RC.ResourceManager();
             this.colony = new RC.ColonyManager();
-            this.player = new RC.Player(1200, 800);
+            this.player = new RC.Player(640, 420);
             this.hazards = new RC.HazardManager();
 
             this.sprites = {};
@@ -29,8 +31,10 @@
             this.currentLevel = null;
             this.obstacles = [];
             this.craters = [];
+            this.zones = null;
 
             this.camera = { x: 0, y: 0, shake: 0 };
+            this.viewMetrics = { cssW: 1280, cssH: 720, dpr: 1, scaleX: 1, scaleY: 1 };
             this.buildMode = null; // null or building type string
             this.score = 0;
             this.kills = 0;
@@ -40,10 +44,12 @@
 
             this.input = {
                 keys: {},
+                touchMoveX: 0,
+                touchMoveY: 0,
                 mouseScreenX: 0,
                 mouseScreenY: 0,
-                mouseWorldX: 1200,
-                mouseWorldY: 800,
+                mouseWorldX: 640,
+                mouseWorldY: 360,
                 mouseDown: false,
                 rightMouseDown: false
             };
@@ -68,10 +74,41 @@
         }
 
         _handleResize() {
-            this.canvas.width = window.innerWidth;
-            this.canvas.height = window.innerHeight;
-            this.lightCanvas.width = this.canvas.width;
-            this.lightCanvas.height = this.canvas.height;
+            const vw = Math.max(320, window.innerWidth);
+            const vh = Math.max(240, window.innerHeight);
+            const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+            if (this.state === 'menu') {
+                this.canvas.style.width = `${vw}px`;
+                this.canvas.style.height = `${vh}px`;
+                this.canvas.width = Math.round(vw * dpr);
+                this.canvas.height = Math.round(vh * dpr);
+                this.viewMetrics = { cssW: vw, cssH: vh, dpr, scaleX: dpr, scaleY: dpr };
+            } else {
+                const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+                const targetAspect = WIDTH / HEIGHT;
+                const viewAspect = vw / vh;
+                let cssW;
+                let cssH;
+                if (viewAspect > targetAspect) {
+                    cssH = vh;
+                    cssW = Math.floor(vh * targetAspect);
+                } else {
+                    cssW = vw;
+                    cssH = Math.floor(vw / targetAspect);
+                }
+                this.canvas.style.width = `${cssW}px`;
+                this.canvas.style.height = `${cssH}px`;
+                this.canvas.width = Math.round(cssW * dpr);
+                this.canvas.height = Math.round(cssH * dpr);
+                this.viewMetrics = {
+                    cssW,
+                    cssH,
+                    dpr,
+                    scaleX: this.canvas.width / WIDTH,
+                    scaleY: this.canvas.height / HEIGHT
+                };
+            }
         }
 
         _bindInputs() {
@@ -139,16 +176,13 @@
             });
 
             this.canvas.addEventListener('mousemove', (e) => {
-                const rect = this.canvas.getBoundingClientRect();
-                this.input.mouseScreenX = e.clientX - rect.left;
-                this.input.mouseScreenY = e.clientY - rect.top;
-                this._updateMouseWorld();
+                this._setPointerFromClient(e.clientX, e.clientY);
             });
 
             this.canvas.addEventListener('mousedown', (e) => {
                 this.audio.unlock();
                 if (this.state !== 'playing') return;
-                this._updateMouseWorld();
+                this._setPointerFromClient(e.clientX, e.clientY);
 
                 if (e.button === 0) {
                     this.input.mouseDown = true;
@@ -161,6 +195,25 @@
                 }
             });
 
+            this.canvas.addEventListener('touchstart', (e) => {
+                this.audio.unlock();
+                if (this.state !== 'playing' || !e.changedTouches.length) return;
+                const t = e.changedTouches[0];
+                this._setPointerFromClient(t.clientX, t.clientY);
+                this.input.mouseDown = true;
+                this._handlePrimaryClick();
+            }, { passive: true });
+
+            this.canvas.addEventListener('touchmove', (e) => {
+                if (this.state !== 'playing' || !e.changedTouches.length) return;
+                const t = e.changedTouches[0];
+                this._setPointerFromClient(t.clientX, t.clientY);
+            }, { passive: true });
+
+            window.addEventListener('touchend', () => {
+                this.input.mouseDown = false;
+            });
+
             window.addEventListener('mouseup', (e) => {
                 if (e.button === 0) this.input.mouseDown = false;
                 if (e.button === 2) this.input.rightMouseDown = false;
@@ -169,9 +222,19 @@
             this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
         }
 
+        _setPointerFromClient(clientX, clientY) {
+            const rect = this.canvas.getBoundingClientRect();
+            this.input.mouseScreenX = clientX - rect.left;
+            this.input.mouseScreenY = clientY - rect.top;
+            this._updateMouseWorld();
+        }
+
         _updateMouseWorld() {
-            this.input.mouseWorldX = this.input.mouseScreenX + this.camera.x;
-            this.input.mouseWorldY = this.input.mouseScreenY + this.camera.y;
+            const rect = this.canvas.getBoundingClientRect();
+            const w = Math.max(1, rect.width);
+            const h = Math.max(1, rect.height);
+            this.input.mouseWorldX = RC.Physics.clamp((this.input.mouseScreenX / w) * RC.CONFIG.WORLD.WIDTH, 0, RC.CONFIG.WORLD.WIDTH);
+            this.input.mouseWorldY = RC.Physics.clamp((this.input.mouseScreenY / h) * RC.CONFIG.WORLD.HEIGHT, 0, RC.CONFIG.WORLD.HEIGHT);
         }
 
         _getSnappedBuildCoords() {
@@ -238,14 +301,15 @@
             const world = RC.LevelManager.generateWorld(levelConfig);
             this.obstacles = world.obstacles;
             this.craters = world.craters;
+            this.zones = world.zones;
 
             this.resources.reset();
-            RC.LevelManager.populateResources(levelConfig, this.resources, this.obstacles, world.hubX, world.hubY);
+            RC.LevelManager.populateResources(levelConfig, this.resources, this.obstacles, world.hubX, world.hubY, world.zones);
 
             this.colony.reset(levelConfig.startingResources);
             this.colony.initHub(world.hubX, world.hubY);
 
-            this.player.reset(world.hubX, world.hubY + 92);
+            this.player.reset(world.hubX, world.hubY + 86);
             this.hazards.reset(levelConfig);
 
             this.buildMode = null;
@@ -255,11 +319,12 @@
             this.cycleTime = 0;
             this.isNight = false;
 
-            this.camera.x = this.player.x - this.canvas.width * 0.5;
-            this.camera.y = this.player.y - this.canvas.height * 0.5;
+            this.camera.x = 0;
+            this.camera.y = 0;
             this.camera.shake = 0;
 
             this.state = 'playing';
+            this._handleResize();
             this.storage.incrementStats({ gamesPlayed: 1 });
             this.audio.startAmbient();
             this.ui.showGameHUD();
@@ -276,6 +341,7 @@
         returnToMenu() {
             this.state = 'menu';
             this.buildMode = null;
+            this._handleResize();
             this.ui.showMenu();
         }
 
@@ -309,6 +375,8 @@
             } else if (this.state === 'paused' || this.state === 'gameover') {
                 this._render(0);
             } else {
+                const dpr = this.viewMetrics.dpr || 1;
+                this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
                 this._renderMenuBackdrop(timestamp * 0.001);
             }
 
@@ -333,19 +401,9 @@
             this.hazards.update(dt, this);
             this.resources.update(dt, this.player, this.colony, this);
 
-            // Camera smooth follow
-            const targetCamX = RC.Physics.clamp(
-                this.player.x - this.canvas.width * 0.5,
-                0,
-                Math.max(0, RC.CONFIG.WORLD.WIDTH - this.canvas.width)
-            );
-            const targetCamY = RC.Physics.clamp(
-                this.player.y - this.canvas.height * 0.5,
-                0,
-                Math.max(0, RC.CONFIG.WORLD.HEIGHT - this.canvas.height)
-            );
-            this.camera.x = RC.Physics.lerp(this.camera.x, targetCamX, Math.min(1, dt * 8));
-            this.camera.y = RC.Physics.lerp(this.camera.y, targetCamY, Math.min(1, dt * 8));
+            // Single-screen arena: zero camera panning, subtle screen shake only
+            this.camera.x = 0;
+            this.camera.y = 0;
             if (this.camera.shake > 0) this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
             this._updateMouseWorld();
 
@@ -396,23 +454,25 @@
 
         _render(dt) {
             const ctx = this.ctx;
-            const w = this.canvas.width;
-            const h = this.canvas.height;
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
             const time = this.elapsedTime;
             const theme = this.currentLevel.terrainTheme;
+
+            // Uniform aspect-locked transform from 1280x720 world -> physical canvas pixels
+            ctx.setTransform(this.viewMetrics.scaleX, 0, 0, this.viewMetrics.scaleY, 0, 0);
 
             // Screen shake offset
             const sx = this.camera.shake > 0 ? (Math.random() - 0.5) * this.camera.shake * 2 : 0;
             const sy = this.camera.shake > 0 ? (Math.random() - 0.5) * this.camera.shake * 2 : 0;
 
             ctx.fillStyle = theme.groundA;
-            ctx.fillRect(0, 0, w, h);
+            ctx.fillRect(0, 0, WIDTH, HEIGHT);
 
             ctx.save();
-            ctx.translate(-this.camera.x + sx, -this.camera.y + sy);
+            ctx.translate(sx, sy);
 
-            // 1. World terrain checkerboard/grid & craters
-            this._renderTerrain(ctx, theme);
+            // 1. Background terrain, distinct colony base & resource zones, and obstacles
+            this._renderTerrain(ctx, theme, time);
 
             // 2. Ground hazards (vents & meteor reticles)
             this.hazards.renderGroundHazards(ctx, time);
@@ -439,43 +499,131 @@
 
             ctx.restore();
 
-            // 9. Dynamic Day/Night Lighting Overlay
-            this._renderLighting(ctx, w, h);
+            // 9. Dynamic Day/Night Lighting Overlay (1280x720 logical space)
+            this._renderLighting(ctx, WIDTH, HEIGHT);
 
-            // 10. Toxic Dust Storm Screen Overlay
-            this.hazards.renderStormOverlay(ctx, w, h, dt);
+            // 10. Toxic Dust Storm Screen Overlay (1280x720 logical space)
+            this.hazards.renderStormOverlay(ctx, WIDTH, HEIGHT, dt);
         }
 
-        _renderTerrain(ctx, theme) {
+        _renderTerrain(ctx, theme, time) {
             const { WIDTH, HEIGHT, GRID_SIZE } = RC.CONFIG.WORLD;
 
-            // Subtle sector grid
-            if (this.storage.getSettings().showGrid || this.buildMode) {
-                ctx.strokeStyle = this.buildMode ? 'rgba(56, 189, 248, 0.14)' : 'rgba(148, 163, 184, 0.06)';
-                ctx.lineWidth = 1;
-                const startX = Math.floor(this.camera.x / GRID_SIZE) * GRID_SIZE;
-                const endX = Math.min(WIDTH, this.camera.x + this.canvas.width + GRID_SIZE);
-                const startY = Math.floor(this.camera.y / GRID_SIZE) * GRID_SIZE;
-                const endY = Math.min(HEIGHT, this.camera.y + this.canvas.height + GRID_SIZE);
+            // 1. Subtle layered planetary terrain strata bands
+            ctx.save();
+            ctx.fillStyle = theme.groundB;
+            ctx.beginPath();
+            ctx.ellipse(WIDTH * 0.5, HEIGHT * 0.5, WIDTH * 0.44, HEIGHT * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
 
-                ctx.beginPath();
-                for (let x = startX; x <= endX; x += GRID_SIZE) {
-                    ctx.moveTo(x, startY);
-                    ctx.lineTo(x, endY);
+            // Outer hostile frontier border ring shading
+            ctx.strokeStyle = 'rgba(2, 6, 23, 0.35)';
+            ctx.lineWidth = 42;
+            ctx.strokeRect(21, 21, WIDTH - 42, HEIGHT - 42);
+            ctx.restore();
+
+            // 2. Distinct Resource Collection Locations
+            if (this.zones && this.zones.resources) {
+                for (const z of this.zones.resources) {
+                    ctx.save();
+                    ctx.translate(z.x, z.y);
+
+                    ctx.fillStyle = z.fill;
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, z.rx, z.ry, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = z.stroke;
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([10, 7]);
+                    ctx.beginPath();
+                    ctx.ellipse(0, 0, z.rx, z.ry, 0, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = z.stroke;
+                    ctx.fillText(z.label, 0, -z.ry + 18);
+                    ctx.restore();
                 }
-                for (let y = startY; y <= endY; y += GRID_SIZE) {
-                    ctx.moveTo(startX, y);
-                    ctx.lineTo(endX, y);
+            }
+
+            // 3. Clearly Separated Colony Base Compound
+            if (this.zones && this.zones.base) {
+                const b = this.zones.base;
+                ctx.save();
+                ctx.translate(b.x, b.y);
+
+                ctx.fillStyle = 'rgba(15, 23, 42, 0.62)';
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.48)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+                    const px = Math.cos(a) * b.rx;
+                    const py = Math.sin(a) * b.ry;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(-b.rx * 0.72, 0);
+                ctx.lineTo(b.rx * 0.72, 0);
+                ctx.moveTo(0, -b.ry * 0.72);
+                ctx.lineTo(0, b.ry * 0.72);
+                ctx.stroke();
+
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.25)';
+                ctx.setLineDash([12, 10]);
+                ctx.beginPath();
+                ctx.ellipse(0, 0, b.rx * 0.78, b.ry * 0.78, 0, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = 'rgba(125, 211, 252, 0.72)';
+                ctx.fillText('COLONY COMPOUND', 0, -b.ry + 22);
+
+                const beaconAlpha = 0.45 + 0.45 * Math.sin(time * 3);
+                ctx.fillStyle = `rgba(34, 211, 238, ${beaconAlpha})`;
+                for (let i = 0; i < 4; i++) {
+                    const a = (i / 4) * Math.PI * 2 + Math.PI / 4;
+                    ctx.beginPath();
+                    ctx.arc(Math.cos(a) * b.rx * 0.86, Math.sin(a) * b.ry * 0.86, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // 4. Subtle tactical build grid
+            if (this.storage.getSettings().showGrid || this.buildMode) {
+                ctx.strokeStyle = this.buildMode ? 'rgba(56, 189, 248, 0.15)' : 'rgba(148, 163, 184, 0.055)';
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                for (let x = 0; x <= WIDTH; x += GRID_SIZE) {
+                    ctx.moveTo(x, 0);
+                    ctx.lineTo(x, HEIGHT);
+                }
+                for (let y = 0; y <= HEIGHT; y += GRID_SIZE) {
+                    ctx.moveTo(0, y);
+                    ctx.lineTo(WIDTH, y);
                 }
                 ctx.stroke();
             }
 
-            // World border
-            ctx.strokeStyle = 'rgba(244, 63, 94, 0.5)';
-            ctx.lineWidth = 4;
-            ctx.strokeRect(4, 4, WIDTH - 8, HEIGHT - 8);
+            // 5. Outer breach perimeter warning border
+            ctx.strokeStyle = 'rgba(244, 63, 94, 0.42)';
+            ctx.lineWidth = 3;
+            ctx.strokeRect(6, 6, WIDTH - 12, HEIGHT - 12);
 
-            // Decorative craters
+            // 6. Decorative craters
             ctx.fillStyle = theme.crater;
             for (const c of this.craters) {
                 ctx.beginPath();
@@ -483,10 +631,20 @@
                 ctx.fill();
             }
 
-            // Rock formations
+            // 7. Top-down Rock Obstacles with drop shadow & ridge bevel
             for (const o of this.obstacles) {
                 ctx.save();
                 ctx.translate(o.x, o.y);
+
+                ctx.fillStyle = 'rgba(2, 6, 23, 0.5)';
+                ctx.beginPath();
+                o.pts.forEach((p, idx) => {
+                    if (idx === 0) ctx.moveTo(p.x + 5, p.y + 7);
+                    else ctx.lineTo(p.x + 5, p.y + 7);
+                });
+                ctx.closePath();
+                ctx.fill();
+
                 ctx.fillStyle = theme.rockFill;
                 ctx.strokeStyle = theme.rockStroke;
                 ctx.lineWidth = 2.5;
@@ -498,6 +656,15 @@
                 ctx.closePath();
                 ctx.fill();
                 ctx.stroke();
+
+                ctx.fillStyle = 'rgba(255, 255, 255, 0.06)';
+                ctx.beginPath();
+                o.pts.forEach((p, idx) => {
+                    if (idx === 0) ctx.moveTo(p.x * 0.55 - 2, p.y * 0.55 - 2);
+                    else ctx.lineTo(p.x * 0.55 - 2, p.y * 0.55 - 2);
+                });
+                ctx.closePath();
+                ctx.fill();
                 ctx.restore();
             }
         }
@@ -558,20 +725,21 @@
             lCtx.globalCompositeOperation = 'destination-out';
 
             // Cut out light around player
-            this._punchLight(lCtx, this.player.x - this.camera.x, this.player.y - this.camera.y, 210);
+            this._punchLight(lCtx, this.player.x, this.player.y, 175);
 
             // Cut out light around colony buildings
             for (const b of this.colony.buildings) {
                 const def = RC.CONFIG.BUILDINGS[b.type];
                 const r = (def.lightRadius || 90) * (this.colony.isBrownout ? 0.72 : 1.0);
-                this._punchLight(lCtx, b.x - this.camera.x, b.y - this.camera.y, r);
+                this._punchLight(lCtx, b.x, b.y, r);
             }
 
             ctx.drawImage(this.lightCanvas, 0, 0);
         }
 
         _punchLight(lCtx, x, y, radius) {
-            if (x < -radius || y < -radius || x > this.canvas.width + radius || y > this.canvas.height + radius) return;
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+            if (x < -radius || y < -radius || x > WIDTH + radius || y > HEIGHT + radius) return;
             const g = lCtx.createRadialGradient(x, y, radius * 0.15, x, y, radius);
             g.addColorStop(0, 'rgba(0,0,0,1)');
             g.addColorStop(1, 'rgba(0,0,0,0)');
@@ -616,8 +784,8 @@
 
         _renderMenuBackdrop(t) {
             const ctx = this.ctx;
-            const w = this.canvas.width;
-            const h = this.canvas.height;
+            const w = this.viewMetrics.cssW || window.innerWidth;
+            const h = this.viewMetrics.cssH || window.innerHeight;
             const scene = this.menuScene;
 
             // Smooth mouse parallax interpolation

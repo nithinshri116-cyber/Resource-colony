@@ -23,7 +23,7 @@
         }
 
         spawnNode(type, x, y, amount = 120) {
-            const radius = type === 'crystal' ? 24 : type === 'ore' ? 26 : 21;
+            const radius = type === 'crystal' ? 19 : type === 'ore' ? 21 : 17;
             const node = {
                 id: Math.random().toString(36).slice(2, 9),
                 type,

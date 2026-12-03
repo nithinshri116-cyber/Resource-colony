@@ -108,7 +108,7 @@
             </div>
         </aside>
 
-        <!-- Bottom Build Bar + Suit Upgrade + Minimap -->
+        <!-- Bottom Build Bar + Suit Upgrade -->
         <footer class="hud-bottom">
             <div class="hotbar-wrapper">
                 <div class="hotbar-controls-hint">
@@ -126,12 +126,23 @@
                     </button>
                 </div>
             </div>
-
-            <div class="minimap-box">
-                <canvas id="minimap-canvas" width="186" height="124"></canvas>
-                <span class="minimap-label">SECTOR RADAR</span>
-            </div>
         </footer>
+
+        <!-- Mobile / Touch Virtual Controls (auto-shown on coarse pointer / small screens) -->
+        <div id="touch-controls" class="touch-controls">
+            <div id="touch-joystick" class="touch-joystick" aria-label="Movement Stick">
+                <div id="touch-stick-knob" class="touch-stick-knob"></div>
+            </div>
+            <div class="touch-actions">
+                <button id="btn-touch-mine" class="touch-act-btn mine">MINE</button>
+                <button id="btn-touch-fire" class="touch-act-btn fire">FIRE</button>
+                <button id="btn-touch-dash" class="touch-act-btn dash">DASH</button>
+            </div>
+        </div>
+
+        <div id="portrait-hint" class="portrait-hint">
+            ↻ Rotate device to landscape for best view
+        </div>
     </div>
 
     <!-- MAIN MENU OVERLAY -->

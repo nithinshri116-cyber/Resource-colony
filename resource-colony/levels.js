@@ -146,75 +146,173 @@
         static generateWorld(levelConfig) {
             const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
             const hubX = WIDTH * 0.5;
-            const hubY = HEIGHT * 0.5;
+            const hubY = HEIGHT * 0.49;
+
+            // Clearly separated single-screen landscape zones
+            const zones = {
+                base: {
+                    label: 'COLONY BASE',
+                    x: hubX,
+                    y: hubY,
+                    rx: 190,
+                    ry: 142
+                },
+                resources: [
+                    {
+                        id: 'ore_ridge',
+                        label: 'ORE RIDGE',
+                        type: 'ore',
+                        x: 175,
+                        y: hubY,
+                        rx: 112,
+                        ry: 165,
+                        fill: 'rgba(180, 83, 9, 0.16)',
+                        stroke: 'rgba(245, 158, 11, 0.42)'
+                    },
+                    {
+                        id: 'crystal_basin',
+                        label: 'CRYSTAL BASIN',
+                        type: 'crystal',
+                        x: WIDTH - 175,
+                        y: hubY,
+                        rx: 112,
+                        ry: 165,
+                        fill: 'rgba(126, 34, 206, 0.16)',
+                        stroke: 'rgba(168, 85, 247, 0.44)'
+                    },
+                    {
+                        id: 'bio_grove_nw',
+                        label: 'BIO-GROVE',
+                        type: 'biomass',
+                        x: 375,
+                        y: 168,
+                        rx: 96,
+                        ry: 64,
+                        fill: 'rgba(6, 95, 70, 0.22)',
+                        stroke: 'rgba(16, 185, 129, 0.42)'
+                    },
+                    {
+                        id: 'bio_grove_se',
+                        label: 'BIO-GROVE',
+                        type: 'biomass',
+                        x: WIDTH - 375,
+                        y: 538,
+                        rx: 96,
+                        ry: 64,
+                        fill: 'rgba(6, 95, 70, 0.22)',
+                        stroke: 'rgba(16, 185, 129, 0.42)'
+                    }
+                ]
+            };
 
             const obstacles = [];
             const craters = [];
 
-            // Decorative craters
-            for (let i = 0; i < 24; i++) {
+            // Decorative subtle terrain craters (outside core base pad)
+            for (let i = 0; i < 14; i++) {
+                const cx = 80 + Math.random() * (WIDTH - 160);
+                const cy = 90 + Math.random() * (HEIGHT - 190);
+                if (RC.Physics.dist(cx, cy, hubX, hubY) < 200) continue;
                 craters.push({
-                    x: 120 + Math.random() * (WIDTH - 240),
-                    y: 120 + Math.random() * (HEIGHT - 240),
-                    radius: 28 + Math.random() * 54
+                    x: cx,
+                    y: cy,
+                    radius: 20 + Math.random() * 28
                 });
             }
 
-            // Solid rock formations (keep clear of Hub spawn zone)
-            let attempts = 0;
-            while (obstacles.length < levelConfig.obstacleCount && attempts < 250) {
-                attempts++;
-                const radius = 28 + Math.random() * 26;
-                const x = 110 + Math.random() * (WIDTH - 220);
-                const y = 110 + Math.random() * (HEIGHT - 220);
+            // Tactical ridge obstacles separating zones & forming defensive lanes
+            const anchorObstacles = [
+                { x: 345, y: 278, r: 28 },
+                { x: 345, y: 448, r: 30 },
+                { x: WIDTH - 345, y: 268, r: 30 },
+                { x: WIDTH - 345, y: 438, r: 28 },
+                { x: 545, y: 158, r: 26 },
+                { x: WIDTH - 545, y: 546, r: 26 },
+                { x: 255, y: 145, r: 24 },
+                { x: WIDTH - 255, y: 552, r: 24 }
+            ];
 
-                if (RC.Physics.dist(x, y, hubX, hubY) < 250) continue;
+            const targetCount = Math.min(12, Math.max(6, Math.round(levelConfig.obstacleCount * 0.6)));
+            for (let i = 0; i < anchorObstacles.length && obstacles.length < targetCount; i++) {
+                const a = anchorObstacles[i];
+                obstacles.push(this._makeRockObstacle(
+                    a.x + (Math.random() - 0.5) * 16,
+                    a.y + (Math.random() - 0.5) * 14,
+                    a.r
+                ));
+            }
+
+            let attempts = 0;
+            while (obstacles.length < targetCount && attempts < 140) {
+                attempts++;
+                const radius = 22 + Math.random() * 14;
+                const x = 95 + Math.random() * (WIDTH - 190);
+                const y = 105 + Math.random() * (HEIGHT - 220);
+
+                if (RC.Physics.dist(x, y, hubX, hubY) < 215) continue;
+                if (zones.resources.some((z) => RC.Physics.dist(x, y, z.x, z.y) < Math.max(z.rx, z.ry) * 0.72)) continue;
                 if (obstacles.some((o) => RC.Physics.dist(x, y, o.x, o.y) < o.radius + radius + 55)) continue;
 
-                const pts = [];
-                const sides = 7;
-                for (let s = 0; s < sides; s++) {
-                    const a = (s / sides) * Math.PI * 2;
-                    const r = radius * (0.78 + Math.random() * 0.3);
-                    pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
-                }
-                obstacles.push({ x, y, radius, pts });
+                obstacles.push(this._makeRockObstacle(x, y, radius));
             }
 
-            return { hubX, hubY, obstacles, craters };
+            return { hubX, hubY, obstacles, craters, zones };
         }
 
-        static populateResources(levelConfig, resourceMgr, obstacles, hubX, hubY) {
+        static _makeRockObstacle(x, y, radius) {
+            const pts = [];
+            const sides = 7;
+            for (let s = 0; s < sides; s++) {
+                const a = (s / sides) * Math.PI * 2;
+                const r = radius * (0.78 + Math.random() * 0.28);
+                pts.push({ x: Math.cos(a) * r, y: Math.sin(a) * r });
+            }
+            return { x, y, radius, pts };
+        }
+
+        static populateResources(levelConfig, resourceMgr, obstacles, hubX, hubY, zones) {
             const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
 
-            // Guarantee starter nodes close to Hub so early game flows smoothly
-            const starterNodes = [
-                { type: 'ore', dx: -170, dy: -85, amt: 130 },
-                { type: 'ore', dx: 185, dy: 90, amt: 130 },
-                { type: 'biomass', dx: -145, dy: 140, amt: 100 },
-                { type: 'crystal', dx: 175, dy: -135, amt: 100 }
+            // Place distinct resource clusters inside their dedicated extraction zones
+            const oreZone = zones.resources.find((z) => z.id === 'ore_ridge');
+            const cryZone = zones.resources.find((z) => z.id === 'crystal_basin');
+            const bioZones = zones.resources.filter((z) => z.type === 'biomass');
+
+            // Starter accessible veins near base edges + full zone deposits
+            const oreOffsets = [
+                { dx: -40, dy: -95 }, { dx: 35, dy: -35 }, { dx: -30, dy: 45 }, { dx: 40, dy: 105 }
             ];
-            for (const s of starterNodes) {
-                resourceMgr.spawnNode(s.type, hubX + s.dx, hubY + s.dy, s.amt);
+            for (const off of oreOffsets) {
+                resourceMgr.spawnNode('ore', oreZone.x + off.dx, oreZone.y + off.dy, 145);
             }
 
-            const counts = levelConfig.nodeCounts;
-            for (const [type, count] of Object.entries(counts)) {
-                let placed = 0;
-                let tries = 0;
-                while (placed < count && tries < 300) {
-                    tries++;
-                    const x = 95 + Math.random() * (WIDTH - 190);
-                    const y = 95 + Math.random() * (HEIGHT - 190);
+            const cryOffsets = [
+                { dx: -35, dy: -90 }, { dx: 35, dy: -20 }, { dx: -25, dy: 65 }, { dx: 30, dy: 110 }
+            ];
+            const cryCount = Math.min(4, Math.max(2, Math.round((levelConfig.nodeCounts.crystal || 6) * 0.35)));
+            for (let i = 0; i < cryCount; i++) {
+                const off = cryOffsets[i % cryOffsets.length];
+                resourceMgr.spawnNode('crystal', cryZone.x + off.dx, cryZone.y + off.dy, 120);
+            }
 
-                    if (RC.Physics.dist(x, y, hubX, hubY) < 200) continue;
-                    if (obstacles.some((o) => RC.Physics.dist(x, y, o.x, o.y) < o.radius + 45)) continue;
-                    if (resourceMgr.nodes.some((n) => RC.Physics.dist(x, y, n.x, n.y) < 75)) continue;
+            for (const bz of bioZones) {
+                resourceMgr.spawnNode('biomass', bz.x - 32, bz.y - 8, 105);
+                resourceMgr.spawnNode('biomass', bz.x + 34, bz.y + 12, 105);
+            }
 
-                    const amt = type === 'ore' ? 140 : type === 'crystal' ? 110 : 100;
-                    resourceMgr.spawnNode(type, x, y, amt);
-                    placed++;
-                }
+            // Two quick starter deposits right outside the base compound rim for smooth opening
+            resourceMgr.spawnNode('ore', hubX - 210, hubY - 12, 120);
+            resourceMgr.spawnNode('crystal', hubX + 210, hubY + 14, 100);
+
+            // Optional 1-2 scattered outer nodes if level has high richness, kept clear of HUD edges
+            const extraOre = Math.max(0, Math.floor((levelConfig.nodeCounts.ore - 14) / 2));
+            for (let i = 0; i < extraOre; i++) {
+                const x = 140 + Math.random() * (WIDTH - 280);
+                const y = 120 + Math.random() * (HEIGHT - 240);
+                if (RC.Physics.dist(x, y, hubX, hubY) < 220) continue;
+                if (obstacles.some((o) => RC.Physics.dist(x, y, o.x, o.y) < o.radius + 42)) continue;
+                if (resourceMgr.nodes.some((n) => RC.Physics.dist(x, y, n.x, n.y) < 62)) continue;
+                resourceMgr.spawnNode('ore', x, y, 130);
             }
         }
     }

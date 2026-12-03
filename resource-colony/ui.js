@@ -31,7 +31,8 @@
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
                 'inspector-hp', 'inspector-desc', 'btn-upgrade-bld', 'btn-repair-bld', 'btn-demolish-bld',
-                'minimap-canvas', 'toast-banner', 'gameover-title', 'gameover-subtitle',
+                'touch-joystick', 'touch-stick-knob', 'btn-touch-mine', 'btn-touch-fire', 'btn-touch-dash',
+                'toast-banner', 'gameover-title', 'gameover-subtitle',
                 'gameover-stats', 'btn-next-level', 'btn-retry-level', 'btn-gameover-menu',
                 'btn-open-manual', 'btn-open-settings', 'btn-close-manual', 'btn-close-settings',
                 'btn-resume', 'btn-restart-pause', 'btn-quit-pause',
@@ -41,7 +42,6 @@
             for (const id of ids) {
                 this.els[id] = document.getElementById(id);
             }
-            this.minimapCtx = this.els['minimap-canvas'] ? this.els['minimap-canvas'].getContext('2d') : null;
         }
 
         _bindEvents() {
@@ -150,6 +150,85 @@
                 this.syncMenuTelemetry();
                 this.showToast('Campaign progress & settings reset.', 'info');
             });
+
+            this._bindTouchControls();
+        }
+
+        _bindTouchControls() {
+            const stick = this.els['touch-joystick'];
+            const knob = this.els['touch-stick-knob'];
+            if (stick && knob) {
+                let activeTouchId = null;
+                const updateStick = (clientX, clientY) => {
+                    const rect = stick.getBoundingClientRect();
+                    const cx = rect.left + rect.width * 0.5;
+                    const cy = rect.top + rect.height * 0.5;
+                    const maxR = rect.width * 0.36;
+                    let dx = clientX - cx;
+                    let dy = clientY - cy;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist > maxR) {
+                        dx = (dx / dist) * maxR;
+                        dy = (dy / dist) * maxR;
+                    }
+                    knob.style.transform = `translate(${dx}px, ${dy}px)`;
+                    this.game.input.touchMoveX = dx / maxR;
+                    this.game.input.touchMoveY = dy / maxR;
+                };
+                const resetStick = () => {
+                    activeTouchId = null;
+                    knob.style.transform = 'translate(0px, 0px)';
+                    this.game.input.touchMoveX = 0;
+                    this.game.input.touchMoveY = 0;
+                };
+                stick.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.game.audio.unlock();
+                    if (activeTouchId === null && e.changedTouches.length) {
+                        activeTouchId = e.changedTouches[0].identifier;
+                        updateStick(e.changedTouches[0].clientX, e.changedTouches[0].clientY);
+                    }
+                }, { passive: false });
+                window.addEventListener('touchmove', (e) => {
+                    if (activeTouchId === null) return;
+                    for (const t of e.changedTouches) {
+                        if (t.identifier === activeTouchId) {
+                            updateStick(t.clientX, t.clientY);
+                            break;
+                        }
+                    }
+                }, { passive: true });
+                window.addEventListener('touchend', (e) => {
+                    if (activeTouchId === null) return;
+                    for (const t of e.changedTouches) {
+                        if (t.identifier === activeTouchId) {
+                            resetStick();
+                            break;
+                        }
+                    }
+                });
+            }
+
+            const bindHold = (el, key) => {
+                if (!el) return;
+                el.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.game.audio.unlock();
+                    this.game.input[key] = true;
+                }, { passive: false });
+                el.addEventListener('touchend', () => { this.game.input[key] = false; });
+                el.addEventListener('touchcancel', () => { this.game.input[key] = false; });
+            };
+            bindHold(this.els['btn-touch-mine'], 'touchMine');
+            bindHold(this.els['btn-touch-fire'], 'touchFire');
+
+            if (this.els['btn-touch-dash']) {
+                this.els['btn-touch-dash'].addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    this.game.audio.unlock();
+                    this.game.player.triggerDash(this.game.input.touchMoveX || 0, this.game.input.touchMoveY || 0, this.game);
+                }, { passive: false });
+            }
         }
 
         toggleSoundMute() {
@@ -406,9 +485,6 @@
 
             // Inspector panel
             this._updateInspector();
-
-            // Minimap
-            this._renderMinimap();
         }
 
         _updateInspector() {
@@ -441,64 +517,6 @@
 
             const demBtn = this.els['btn-demolish-bld'];
             demBtn.classList.toggle('hidden', b.type === 'hub');
-        }
-
-        _renderMinimap() {
-            const ctx = this.minimapCtx;
-            if (!ctx) return;
-            const canvas = this.els['minimap-canvas'];
-            const w = canvas.width;
-            const h = canvas.height;
-            const sx = w / RC.CONFIG.WORLD.WIDTH;
-            const sy = h / RC.CONFIG.WORLD.HEIGHT;
-
-            ctx.fillStyle = '#020617';
-            ctx.fillRect(0, 0, w, h);
-
-            // Obstacles
-            ctx.fillStyle = '#334155';
-            for (const o of this.game.obstacles) {
-                ctx.beginPath();
-                ctx.arc(o.x * sx, o.y * sy, Math.max(2, o.radius * sx), 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // Resources
-            for (const n of this.game.resources.nodes) {
-                ctx.fillStyle = RC.CONFIG.RESOURCES[n.type].color;
-                ctx.fillRect(n.x * sx - 1.5, n.y * sy - 1.5, 3, 3);
-            }
-
-            // Buildings
-            for (const b of this.game.colony.buildings) {
-                ctx.fillStyle = b.type === 'hub' ? '#38bdf8' : b.type === 'turret' || b.type === 'cryo' ? '#fbbf24' : '#22d3ee';
-                const sz = b.type === 'hub' ? 6 : 3.5;
-                ctx.fillRect(b.x * sx - sz / 2, b.y * sy - sz / 2, sz, sz);
-            }
-
-            // Enemies
-            ctx.fillStyle = '#f43f5e';
-            for (const e of this.game.hazards.enemies) {
-                ctx.beginPath();
-                ctx.arc(e.x * sx, e.y * sy, 2.5, 0, Math.PI * 2);
-                ctx.fill();
-            }
-
-            // Player
-            ctx.fillStyle = '#ffffff';
-            ctx.beginPath();
-            ctx.arc(this.game.player.x * sx, this.game.player.y * sy, 3.2, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Camera viewport rectangle
-            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
-            ctx.lineWidth = 1;
-            ctx.strokeRect(
-                this.game.camera.x * sx,
-                this.game.camera.y * sy,
-                this.game.canvas.width * sx,
-                this.game.canvas.height * sy
-            );
         }
 
         showGameOver(victory, reason) {
