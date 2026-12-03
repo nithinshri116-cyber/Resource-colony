@@ -353,8 +353,17 @@ html, body {
     font-size: 1rem;
     display: grid;
     place-items: center;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.16s ease, background 0.16s ease, box-shadow 0.16s ease;
 }
-.icon-btn:hover { border-color: var(--accent-cyan); background: rgba(30, 41, 59, 0.95); }
+.icon-btn:hover {
+    border-color: var(--accent-cyan);
+    background: rgba(30, 41, 59, 0.96);
+    transform: translateY(-1.5px);
+    box-shadow: 0 0 14px rgba(34, 211, 238, 0.32);
+}
+.icon-btn:active {
+    transform: scale(0.94);
+}
 
 /* Toast */
 .toast-banner {
@@ -473,8 +482,13 @@ html, body {
 }
 
 .hotbar-btn:hover:not(.locked), .suit-upgrade-btn:hover:not(:disabled) {
-    transform: translateY(-2px);
+    transform: translateY(-2.5px);
     border-color: var(--accent-cyan);
+    background: rgba(15, 23, 42, 0.96);
+    box-shadow: 0 6px 18px rgba(34, 211, 238, 0.25);
+}
+.hotbar-btn:active:not(.locked), .suit-upgrade-btn:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
 }
 
 .hotbar-btn.active {
@@ -555,14 +569,52 @@ button {
 }
 
 .btn-primary, .btn-secondary, .btn-danger, .btn-small, .btn-mini {
+    position: relative;
+    overflow: hidden;
     border: none;
     border-radius: 8px;
     font-weight: 700;
     cursor: pointer;
-    transition: filter 0.15s ease, transform 0.1s ease;
+    transition: transform 0.14s cubic-bezier(0.22, 1, 0.36, 1), filter 0.16s ease, box-shadow 0.18s ease, border-color 0.16s ease, background 0.18s ease;
 }
-.btn-primary:hover, .btn-secondary:hover, .btn-danger:hover, .btn-small:hover, .btn-mini:hover {
-    filter: brightness(1.12);
+.btn-primary::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(110deg, transparent 25%, rgba(255, 255, 255, 0.22) 50%, transparent 75%);
+    transform: translateX(-110%);
+    transition: transform 0.45s ease;
+    pointer-events: none;
+}
+.btn-primary:hover:not(:disabled)::after {
+    transform: translateX(110%);
+}
+.btn-primary:hover:not(:disabled), .btn-secondary:hover:not(:disabled), .btn-danger:hover:not(:disabled), .btn-small:hover:not(:disabled), .btn-mini:hover:not(:disabled) {
+    filter: brightness(1.14);
+    transform: translateY(-1.5px);
+}
+.btn-primary:hover:not(:disabled) {
+    box-shadow: 0 6px 20px rgba(6, 182, 212, 0.42), 0 0 0 1px rgba(103, 232, 249, 0.55);
+}
+.btn-secondary:hover:not(:disabled) {
+    border-color: rgba(56, 189, 248, 0.65);
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.22);
+}
+.btn-danger:hover:not(:disabled) {
+    box-shadow: 0 5px 18px rgba(244, 63, 94, 0.42);
+}
+.btn-small.primary:hover:not(:disabled) {
+    box-shadow: 0 4px 14px rgba(2, 132, 199, 0.45);
+}
+.btn-small.success:hover:not(:disabled) {
+    box-shadow: 0 4px 14px rgba(5, 150, 105, 0.45);
+}
+.btn-small.danger:hover:not(:disabled) {
+    box-shadow: 0 4px 14px rgba(190, 18, 60, 0.45);
+}
+.btn-primary:active:not(:disabled), .btn-secondary:active:not(:disabled), .btn-danger:active:not(:disabled), .btn-small:active:not(:disabled), .btn-mini:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+    filter: brightness(0.98);
 }
 .btn-primary:disabled, .btn-small:disabled {
     opacity: 0.45;
@@ -961,13 +1013,17 @@ button {
     color: var(--text-main);
     text-align: left;
     cursor: pointer;
-    transition: transform 0.15s ease, border-color 0.15s ease;
+    transition: transform 0.15s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.15s ease, background 0.16s ease, box-shadow 0.18s ease;
 }
 
 .level-card:hover:not(.locked) {
     transform: translateY(-3px);
     border-color: var(--accent-cyan);
-    background: rgba(30, 41, 59, 0.95);
+    background: rgba(30, 41, 59, 0.96);
+    box-shadow: 0 10px 26px rgba(14, 165, 233, 0.22);
+}
+.level-card:active:not(.locked) {
+    transform: translateY(-1px) scale(0.985);
 }
 
 .level-card.locked {
@@ -1257,6 +1313,16 @@ button {
     font-weight: 700;
     padding: 2px 6px;
     cursor: pointer;
+    transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+.exp-btn:hover {
+    border-color: rgba(56, 189, 248, 0.65);
+    background: rgba(30, 58, 138, 0.45);
+    color: #f8fafc;
+    transform: translateY(-1px);
+}
+.exp-btn:active {
+    transform: scale(0.96);
 }
 .exp-btn.active {
     background: rgba(14, 165, 233, 0.35);

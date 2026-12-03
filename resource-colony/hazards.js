@@ -565,6 +565,7 @@
                         mh.waypointIdx = 0;
                     }
                     game.ui.showToast('⚠ Dynamic hazard patrol paths shifted!', 'warning');
+                    game.audio.play('warning');
                 }
 
                 this.routeCycleTimer -= dt;
@@ -579,6 +580,7 @@
                         }
                     }
                     game.ui.showToast('🚧 Route shift incoming — watch for blocked corridors!', 'warning');
+                    game.audio.play('warning');
                 }
 
                 for (const br of this.blockedRoutes) {
@@ -611,6 +613,7 @@
                             zi.state = 'warning';
                             zi.timer = 3.0;
                             game.ui.showToast(`⚡ ${zi.label} hazard surge in 3s — switch target!`, 'warning');
+                            game.audio.play('warning');
                         }
                     }
 
@@ -621,6 +624,7 @@
                                 zi.state = 'interrupted';
                                 zi.timer = 5.5;
                                 game.ui.showToast(`⛔ ${zi.label} temporarily interrupted — harvest the other target!`, 'warning');
+                                game.audio.play('warning');
                             }
                         } else if (zi.state === 'interrupted') {
                             zi.timer -= dt;
@@ -824,6 +828,7 @@
                     for (let i = 0; i < count; i++) this._spawnMeteor(game);
                     this.meteorTimer = 18 + Math.random() * 14;
                     game.ui.showToast('☄ Meteor impact signatures detected!', 'warning');
+                    game.audio.play('warning');
                 }
             }
 

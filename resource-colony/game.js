@@ -63,6 +63,7 @@
             };
 
             this.menuScene = this._createMenuScene();
+            this.ambientMotes = this._createAmbientMotes();
 
             this.ui = new RC.UIManager(this);
             this._bindInputs();
@@ -337,6 +338,7 @@
             const lvlId = this.currentLevel ? this.currentLevel.id : 1;
             if (lvlId !== 'endless' && def.unlockLevel > Number(lvlId)) {
                 this.ui.showToast(`${def.name} unlocks in Sector ${def.unlockLevel}`, 'warning');
+                this.audio.play('warning');
                 return;
             }
             this.buildMode = this.buildMode === type ? null : type;
@@ -352,6 +354,7 @@
             this.fissures = world.fissures || [];
             this.transportPaths = world.transportPaths || [];
             this.zones = world.zones;
+            this.ambientMotes = this._createAmbientMotes();
 
             this.resources.reset();
             RC.LevelManager.populateResources(levelConfig, this.resources, this.obstacles, world.hubX, world.hubY, world.zones);
@@ -557,6 +560,7 @@
             this.player.updateTimers(dt);
             this.hazards.updateTimers(dt, this);
             this.resources.updateTimers(dt, this);
+            this._updateAmbientMotes(dt);
 
             this.camera.x = 0;
             this.camera.y = 0;
@@ -991,7 +995,8 @@
             this.colony.render(ctx, this.sprites, time, this);
 
             // 5. Player & Player Beams/Projectiles
-            this.player.render(ctx, this.sprites, time);
+            const isDark = this.isNight || (this.hazards && this.hazards.stormIntensity > 0.22);
+            this.player.render(ctx, this.sprites, time, isDark);
 
             // 6. Enemies & Enemy Projectiles
             this.hazards.renderEnemies(ctx, this.sprites);
@@ -1100,12 +1105,35 @@
         _renderTerrain(ctx, theme, time) {
             const { WIDTH, HEIGHT, GRID_SIZE } = RC.CONFIG.WORLD;
 
-            // 1. Subtle layered planetary terrain strata bands
+            // 1. Subtle layered planetary terrain strata bands + animated atmospheric drift
             ctx.save();
             ctx.fillStyle = theme.groundB;
             ctx.beginPath();
             ctx.ellipse(WIDTH * 0.5, HEIGHT * 0.5, WIDTH * 0.44, HEIGHT * 0.42, 0, 0, Math.PI * 2);
             ctx.fill();
+
+            // Slowly drifting atmospheric shadow haze bands across planetary surface
+            ctx.fillStyle = 'rgba(255, 255, 255, 0.022)';
+            for (let hb = 0; hb < 2; hb++) {
+                const hx = ((time * (14 + hb * 7) + hb * 680) % (WIDTH + 480)) - 240;
+                const hy = 180 + hb * 330 + Math.sin(time * 0.3 + hb) * 18;
+                ctx.beginPath();
+                ctx.ellipse(hx, hy, 220, 46, -0.18, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Ambient drifting planetary dust/spores
+            if (this.ambientMotes && this.ambientMotes.length > 0) {
+                for (const m of this.ambientMotes) {
+                    const tw = 0.55 + 0.45 * Math.sin(time * 2.1 + m.phase);
+                    ctx.globalAlpha = m.alpha * tw;
+                    ctx.fillStyle = m.kind === 1 ? '#fde68a' : m.kind === 2 ? '#a5f3fc' : '#e2e8f0';
+                    ctx.beginPath();
+                    ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+            }
 
             // Outer hostile frontier border ring shading
             ctx.strokeStyle = 'rgba(2, 6, 23, 0.35)';
@@ -1176,6 +1204,14 @@
                 ctx.ellipse(0, 0, b.rx * 0.78, b.ry * 0.78, 0, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.setLineDash([]);
+
+                // Subtle compound radar scan wave
+                const scanProg = (time * 0.32) % 1;
+                ctx.strokeStyle = `rgba(34, 211, 238, ${(1 - scanProg) * 0.22})`;
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.ellipse(0, 0, b.rx * (0.28 + scanProg * 0.62), b.ry * (0.28 + scanProg * 0.62), 0, 0, Math.PI * 2);
+                ctx.stroke();
 
                 ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
                 ctx.textAlign = 'center';
@@ -1432,6 +1468,39 @@
             lCtx.beginPath();
             lCtx.arc(x, y, radius, 0, Math.PI * 2);
             lCtx.fill();
+        }
+
+        _createAmbientMotes() {
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+            const motes = [];
+            for (let i = 0; i < 42; i++) {
+                motes.push({
+                    x: Math.random() * WIDTH,
+                    y: Math.random() * HEIGHT,
+                    vx: 10 + Math.random() * 18,
+                    vy: -3 + Math.random() * 6,
+                    r: 1.0 + Math.random() * 1.8,
+                    alpha: 0.14 + Math.random() * 0.22,
+                    phase: Math.random() * Math.PI * 2,
+                    kind: i % 5 === 0 ? 1 : i % 7 === 0 ? 2 : 0
+                });
+            }
+            return motes;
+        }
+
+        _updateAmbientMotes(dt) {
+            if (!this.ambientMotes) return;
+            const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+            const windBoost = (this.hazards && this.hazards.stormIntensity > 0.1)
+                ? (1 + this.hazards.stormIntensity * 4.5)
+                : 1.0;
+            for (const m of this.ambientMotes) {
+                m.x += m.vx * windBoost * dt;
+                m.y += (m.vy + Math.sin(this.elapsedTime * 1.2 + m.phase) * 4) * dt;
+                if (m.x > WIDTH + 12) m.x = -12;
+                if (m.y < -12) m.y = HEIGHT + 12;
+                if (m.y > HEIGHT + 12) m.y = -12;
+            }
         }
 
         _createMenuScene() {

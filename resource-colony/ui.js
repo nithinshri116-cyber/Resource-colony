@@ -238,6 +238,13 @@
             });
 
             this._bindTouchControls();
+
+            // Tactile UI click feedback on every enabled button (skips muted state automatically)
+            document.addEventListener('click', (e) => {
+                const btn = e.target && e.target.closest ? e.target.closest('button') : null;
+                if (!btn || btn.disabled) return;
+                this.game.audio.play('click');
+            });
         }
 
         _bindTouchControls() {

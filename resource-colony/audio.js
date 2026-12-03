@@ -184,30 +184,48 @@
         }
 
         play(type) {
+            const settings = this.storage.getSettings();
+            if (settings.masterVolume <= 0 || settings.sfxVolume <= 0) return;
+
             this.unlock();
             const envTypes = ['weather_warn', 'weather_sandstorm', 'weather_extreme', 'weather_clear', 'chime', 'tremor'];
             if (envTypes.includes(type) && this.isEnvMuted()) return;
 
             const gaps = {
-                mine: 110, pickup: 55, laser: 65, turret: 90, hit: 80, explosion: 90, alarm: 600,
+                click: 35, mine: 110, pickup: 55, delivery: 140, laser: 65, turret: 90, hit: 80,
+                explosion: 90, alarm: 600, warning: 900,
                 weather_warn: 1200, weather_sandstorm: 1200, weather_extreme: 1200, weather_clear: 1200, tremor: 900
             };
             if (!this._canPlay(type, gaps[type] || 50)) return;
 
             // Play WAV sample for key events when available, layered with synth crispness
-            if (['pickup', 'build', 'explosion', 'alarm'].includes(type)) {
-                this._playWavSample(type, type === 'alarm' ? 0.45 : 0.35);
+            if (['pickup', 'delivery', 'build', 'explosion', 'alarm'].includes(type)) {
+                const wavKey = type === 'delivery' ? 'pickup' : type;
+                this._playWavSample(wavKey, type === 'alarm' ? 0.45 : type === 'delivery' ? 0.25 : 0.35);
             }
 
             if (!this.ctx || !this.sfxGain) return;
             const now = this.ctx.currentTime;
 
             switch (type) {
+                case 'click':
+                    this._tone(820, 1240, 0.032, 'sine', 0.08, now);
+                    this._tone(240, 140, 0.025, 'triangle', 0.045, now);
+                    break;
                 case 'mine':
                     this._tone(190, 290, 0.08, 'triangle', 0.16, now);
                     break;
                 case 'pickup':
                     this._tone(580, 960, 0.11, 'sine', 0.18, now);
+                    break;
+                case 'delivery':
+                    this._tone(440, 444, 0.11, 'triangle', 0.15, now);
+                    this._tone(554.37, 558, 0.13, 'sine', 0.16, now + 0.05);
+                    this._tone(659.25, 880, 0.18, 'sine', 0.18, now + 0.10);
+                    break;
+                case 'warning':
+                    this._tone(760, 620, 0.11, 'triangle', 0.14, now);
+                    this._tone(760, 560, 0.14, 'triangle', 0.14, now + 0.13);
                     break;
                 case 'build':
                     this._tone(160, 320, 0.14, 'square', 0.14, now);
@@ -241,8 +259,8 @@
                     this._tone(540, 420, 0.18, 'sawtooth', 0.16, now + 0.22);
                     break;
                 case 'victory':
-                    [392, 493.88, 587.33, 783.99].forEach((f, i) => {
-                        this._tone(f, f * 1.01, 0.24, 'triangle', 0.18, now + i * 0.11);
+                    [392, 493.88, 587.33, 783.99, 987.77].forEach((f, i) => {
+                        this._tone(f, f * 1.01, 0.25, 'triangle', 0.17, now + i * 0.10);
                     });
                     break;
                 case 'defeat':

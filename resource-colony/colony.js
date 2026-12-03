@@ -273,6 +273,7 @@
             }
 
             game.resources.spawnBurst(building.x, building.y, '#fde047', 16, 140);
+            game.resources.spawnRingWave(building.x, building.y, building.radius * 0.7, building.radius * 2.4, '#fde047', 2.8);
             game.resources.addFloatingText(building.x, building.y - 32, `Upgraded Lv.${building.level}!`, '#fde047');
             game.audio.play('upgrade');
             return true;
@@ -731,14 +732,16 @@
                 this.depositFlash = 0.6;
             }
             const dest = isOut ? this.outpost : this.hub;
-            game.resources.spawnBurst(dest.x, dest.y, shuttle.cargoType === 'food' ? '#34d399' : '#38bdf8', 12, 110);
+            const dCol = shuttle.cargoType === 'food' ? '#34d399' : '#38bdf8';
+            game.resources.spawnBurst(dest.x, dest.y, dCol, 12, 110);
+            game.resources.spawnRingWave(dest.x, dest.y, 16, this.depositRadius + 10, dCol, 2.5);
             game.resources.addFloatingText(
                 dest.x,
                 dest.y - 44,
                 `Shuttle +${shuttle.amount} ${shuttle.cargoType === 'food' ? 'Food' : 'Energy'}`,
                 shuttle.cargoType === 'food' ? '#6ee7b7' : '#7dd3fc'
             );
-            game.audio.play('pickup');
+            game.audio.play('delivery');
         }
 
         _getEmergencySupplyRemaining(game) {
@@ -754,6 +757,7 @@
 
         _depositZoneResources(player, game, isOutpost) {
             const parts = [];
+            const depositedTypes = [];
             let depositedTotal = 0;
             const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
             const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
@@ -778,6 +782,7 @@
                     }
                     player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
                     depositedTotal += usedBio;
+                    depositedTypes.push({ color: '#10b981', count: Math.min(7, Math.max(3, Math.ceil(usedBio / 4))) });
                     if (!isOutpost && game.tutorialState) {
                         if (!game.tutorialState.depositedFood && game.addScorePoints) game.addScorePoints('objectives', 45);
                         game.tutorialState.depositedFood = true;
@@ -815,6 +820,7 @@
                     }
                     player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
                     depositedTotal += usedCry;
+                    depositedTypes.push({ color: '#c084fc', count: Math.min(7, Math.max(3, Math.ceil(usedCry / 4))) });
                     if (!isOutpost && game.tutorialState) {
                         if (!game.tutorialState.depositedEnergy && game.addScorePoints) game.addScorePoints('objectives', 45);
                         game.tutorialState.depositedEnergy = true;
@@ -839,10 +845,11 @@
                 this.addResource('ore', oreAmt);
                 player.cargo.ore = 0;
                 depositedTotal += oreAmt;
+                depositedTypes.push({ color: '#f59e0b', count: Math.min(7, Math.max(3, Math.ceil(oreAmt / 4))) });
                 parts.push(`+${Math.round(oreAmt)} Ore`);
             }
 
-            return { parts, depositedTotal };
+            return { parts, depositedTotal, depositedTypes };
         }
 
         depositFromPlayer(player, game, target = 'hub') {
@@ -854,13 +861,17 @@
                     return false;
                 }
                 if (player.getCargoTotal() <= 0) return false;
-                const { parts, depositedTotal } = this._depositZoneResources(player, game, true);
+                const { parts, depositedTotal, depositedTypes } = this._depositZoneResources(player, game, true);
                 if (depositedTotal > 0) {
                     if (game.addScorePoints) game.addScorePoints('delivering', depositedTotal * 2.5);
                     this.outpost.depositFlash = 0.55;
+                    for (const dtItem of depositedTypes) {
+                        game.resources.spawnTransferOrbs(player.x, player.y, this.outpost.x, this.outpost.y, dtItem.color, dtItem.count, 1.0);
+                    }
                     game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#34d399', 14, 125);
+                    game.resources.spawnRingWave(this.outpost.x, this.outpost.y, 18, this.depositRadius + 14, '#34d399', 2.8);
                     game.resources.addFloatingText(this.outpost.x, this.outpost.y - 44, `Outpost: ${parts.join(' ')}`, '#6ee7b7');
-                    game.audio.play('pickup');
+                    game.audio.play('delivery');
                     this.checkOutpostActivation(game);
                     return true;
                 }
@@ -869,13 +880,17 @@
 
             if (!this.hub) return false;
             if (player.getCargoTotal() <= 0) return false;
-            const { parts, depositedTotal } = this._depositZoneResources(player, game, false);
+            const { parts, depositedTotal, depositedTypes } = this._depositZoneResources(player, game, false);
             if (depositedTotal > 0) {
                 if (game.addScorePoints) game.addScorePoints('delivering', depositedTotal * 2.5);
                 this.depositFlash = 0.55;
+                for (const dtItem of depositedTypes) {
+                    game.resources.spawnTransferOrbs(player.x, player.y, this.hub.x, this.hub.y, dtItem.color, dtItem.count, 1.0);
+                }
                 game.resources.spawnBurst(this.hub.x, this.hub.y, '#38bdf8', 14, 125);
+                game.resources.spawnRingWave(this.hub.x, this.hub.y, 20, this.depositRadius + 16, '#38bdf8', 3);
                 game.resources.addFloatingText(this.hub.x, this.hub.y - 46, `Deposited: ${parts.join(' ')}`, '#67e8f9');
-                game.audio.play('pickup');
+                game.audio.play('delivery');
                 return true;
             }
             return false;
@@ -1081,6 +1096,7 @@
                 ctx.restore();
             }
 
+            let tetherIdx = 0;
             for (const b of this.buildings) {
                 if (b.type === 'outpost' && !b.activated) continue;
                 const def = BUILDINGS[b.type];
@@ -1104,7 +1120,7 @@
                     ctx.setLineDash([]);
                 }
 
-                // Power tether to hub if within 340px
+                // Power tether to hub if within 380px + animated energy packet pip
                 if (this.hub && b.id !== this.hub.id && b.type !== 'wall') {
                     if (RC.Physics.dist(b.x, b.y, this.hub.x, this.hub.y) < 380) {
                         ctx.strokeStyle = this.isBrownout ? 'rgba(244, 63, 94, 0.22)' : 'rgba(56, 189, 248, 0.18)';
@@ -1113,6 +1129,17 @@
                         ctx.moveTo(this.hub.x, this.hub.y);
                         ctx.lineTo(b.x, b.y);
                         ctx.stroke();
+
+                        const flowDir = def.energyProd ? -1 : 1;
+                        let flowT = ((time * 0.55 + tetherIdx * 0.27) % 1);
+                        if (flowDir < 0) flowT = 1 - flowT;
+                        const px = this.hub.x + (b.x - this.hub.x) * flowT;
+                        const py = this.hub.y + (b.y - this.hub.y) * flowT;
+                        ctx.fillStyle = this.isBrownout ? '#fb7185' : (def.energyProd ? '#fde047' : '#67e8f9');
+                        ctx.beginPath();
+                        ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+                        tetherIdx++;
                     }
                 }
             }
@@ -1249,6 +1276,19 @@
                     ctx.fill();
                 }
 
+                // Animated rotor blades
+                ctx.save();
+                ctx.rotate(time * 18);
+                ctx.strokeStyle = 'rgba(110, 231, 183, 0.55)';
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(-11, 0);
+                ctx.lineTo(11, 0);
+                ctx.moveTo(0, -11);
+                ctx.lineTo(0, 11);
+                ctx.stroke();
+                ctx.restore();
+
                 if (drone.cargoAmount > 0 && drone.cargoType) {
                     ctx.fillStyle = RC.CONFIG.RESOURCES[drone.cargoType].color;
                     ctx.beginPath();
@@ -1258,6 +1298,19 @@
                 ctx.restore();
 
                 // Drone mining beam
+                if (drone.state === 'mining' && drone.targetNodeId) {
+                    const node = game.resources.nodes.find((n) => n.id === drone.targetNodeId);
+                    if (node) {
+                        ctx.save();
+                        ctx.strokeStyle = '#34d399';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(drone.x, drone.y);
+                        ctx.lineTo(node.x, node.y);
+                        ctx.stroke();
+                        ctx.restore();
+                    }
+                }
             }
 
             // 5. Inter-Zone Transport Shuttle (Level 4)
@@ -1301,22 +1354,8 @@
                 ctx.fillText(`${s.cargoType === 'food' ? '🌾' : '⚡'} +${s.amount}`, s.x, s.y - 16);
                 ctx.restore();
             }
-                if (drone.state === 'mining' && drone.targetNodeId) {
-                    const node = game.resources.nodes.find((n) => n.id === drone.targetNodeId);
-                    if (node) {
-                        ctx.save();
-                        ctx.strokeStyle = '#34d399';
-                        ctx.lineWidth = 2;
-                        ctx.beginPath();
-                        ctx.moveTo(drone.x, drone.y);
-                        ctx.lineTo(node.x, node.y);
-                        ctx.stroke();
-                        ctx.restore();
-                    }
-                }
-            }
 
-            // 5. Turret Projectiles
+            // 6. Turret Projectiles
             ctx.save();
             for (const proj of this.projectiles) {
                 ctx.fillStyle = proj.color;
@@ -1409,13 +1448,24 @@
                     ctx.lineWidth = 2;
                     ctx.fillRect(-half + 2, -half + 2, b.size - 4, b.size - 4);
                     ctx.strokeRect(-half + 2, -half + 2, b.size - 4, b.size - 4);
-                    // Solar cells
+                    // Solar cells + animated photovoltaic shimmer
+                    const solarPulse = 0.55 + Math.sin(time * 2.4 + b.x * 0.03) * 0.25;
                     ctx.fillStyle = '#0369a1';
                     for (let r = 0; r < 2; r++) {
                         for (let c = 0; c < 2; c++) {
-                            ctx.fillRect(-half + 6 + c * 19, -half + 6 + r * 19, 16, 16);
+                            const cx = -half + 6 + c * 19;
+                            const cy = -half + 6 + r * 19;
+                            ctx.fillStyle = '#0369a1';
+                            ctx.fillRect(cx, cy, 16, 16);
+                            ctx.fillStyle = `rgba(125, 211, 252, ${0.14 + solarPulse * 0.18})`;
+                            ctx.fillRect(cx + 2, cy + 2, 12, 3);
                         }
                     }
+                    // Live charge indicator LED
+                    ctx.fillStyle = this.isBrownout ? '#fb7185' : (Math.sin(time * 4) > 0 ? '#fde047' : '#38bdf8');
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 2.8, 0, Math.PI * 2);
+                    ctx.fill();
                     break;
                 }
                 case 'o2dome': {
@@ -1426,10 +1476,23 @@
                     ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.stroke();
-                    ctx.fillStyle = 'rgba(103, 232, 249, 0.35)';
+
+                    // Breathing atmospheric dome glow + rising O2 bubbles
+                    const breath = 0.28 + Math.sin(time * 2.8 + b.x * 0.02) * 0.12;
+                    ctx.fillStyle = `rgba(103, 232, 249, ${breath})`;
                     ctx.beginPath();
-                    ctx.arc(-5, -5, b.radius * 0.55, 0, Math.PI * 2);
+                    ctx.arc(-4, -4, b.radius * 0.56, 0, Math.PI * 2);
                     ctx.fill();
+
+                    for (let bi = 0; bi < 3; bi++) {
+                        const phase = (time * 0.9 + bi * 0.33 + b.y * 0.01) % 1;
+                        const bx = Math.sin(phase * Math.PI * 2 + bi) * 5 + (bi - 1) * 5;
+                        const by = (b.radius * 0.45) - phase * (b.radius * 0.9);
+                        ctx.fillStyle = `rgba(224, 242, 254, ${(1 - phase) * 0.7})`;
+                        ctx.beginPath();
+                        ctx.arc(bx, by, 1.8, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                     break;
                 }
                 case 'harvester': {
@@ -1440,9 +1503,24 @@
                     ctx.roundRect(-half + 3, -half + 3, b.size - 6, b.size - 6, 8);
                     ctx.fill();
                     ctx.stroke();
-                    ctx.fillStyle = '#34d399';
+
+                    // Spinning extraction turbine
+                    ctx.save();
+                    ctx.rotate(time * 2.8);
+                    ctx.strokeStyle = '#6ee7b7';
+                    ctx.lineWidth = 2.2;
+                    for (let ti = 0; ti < 3; ti++) {
+                        const ta = (ti / 3) * Math.PI * 2;
+                        ctx.beginPath();
+                        ctx.moveTo(0, 0);
+                        ctx.lineTo(Math.cos(ta) * 12, Math.sin(ta) * 12);
+                        ctx.stroke();
+                    }
+                    ctx.restore();
+
+                    ctx.fillStyle = Math.sin(time * 5) > 0 ? '#a7f3d0' : '#34d399';
                     ctx.beginPath();
-                    ctx.arc(0, 0, 9, 0, Math.PI * 2);
+                    ctx.arc(0, 0, 5.5, 0, Math.PI * 2);
                     ctx.fill();
                     break;
                 }
@@ -1454,6 +1532,18 @@
                     ctx.arc(0, 0, b.radius, 0, Math.PI * 2);
                     ctx.fill();
                     ctx.stroke();
+
+                    ctx.save();
+                    ctx.rotate(time * 1.9);
+                    ctx.strokeStyle = 'rgba(216, 180, 254, 0.72)';
+                    ctx.lineWidth = 1.8;
+                    ctx.setLineDash([7, 7]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius * 0.7, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                    ctx.restore();
+
                     const p = 6 + Math.sin(time * 5) * 2;
                     ctx.fillStyle = '#e9d5ff';
                     ctx.beginPath();
@@ -1476,9 +1566,26 @@
                     ctx.closePath();
                     ctx.fill();
                     ctx.stroke();
+
+                    ctx.save();
+                    ctx.rotate(-time * 2.2);
+                    ctx.strokeStyle = 'rgba(240, 171, 252, 0.7)';
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    for (let i = 0; i < 3; i++) {
+                        const a = (i / 3) * Math.PI * 2;
+                        const px = Math.cos(a) * (b.radius * 0.72);
+                        const py = Math.sin(a) * (b.radius * 0.72);
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.stroke();
+                    ctx.restore();
+
                     ctx.fillStyle = '#e879f9';
                     ctx.beginPath();
-                    ctx.arc(0, 0, 10 + Math.sin(time * 4) * 2, 0, Math.PI * 2);
+                    ctx.arc(0, 0, 9.5 + Math.sin(time * 4.5) * 2.2, 0, Math.PI * 2);
                     ctx.fill();
                     break;
                 }
@@ -1490,10 +1597,25 @@
                     ctx.roundRect(-half + 3, -half + 3, b.size - 6, b.size - 6, 10);
                     ctx.fill();
                     ctx.stroke();
-                    // Plus icon
+
+                    // Rotating nanite repair scanner arc
+                    ctx.save();
+                    ctx.rotate(time * 2.1);
+                    ctx.strokeStyle = 'rgba(110, 231, 183, 0.65)';
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius * 0.68, 0, Math.PI * 1.15);
+                    ctx.stroke();
+                    ctx.restore();
+
+                    // Pulsing emerald cross icon
+                    const crossScale = 0.9 + Math.sin(time * 4.2) * 0.1;
+                    ctx.save();
+                    ctx.scale(crossScale, crossScale);
                     ctx.fillStyle = '#6ee7b7';
                     ctx.fillRect(-10, -3, 20, 6);
                     ctx.fillRect(-3, -10, 6, 20);
+                    ctx.restore();
                     break;
                 }
                 case 'wall': {
@@ -1511,6 +1633,11 @@
                     ctx.moveTo(half - 6, -half + 6);
                     ctx.lineTo(-half + 6, half - 6);
                     ctx.stroke();
+                    // Subtle reinforcement status rivet
+                    ctx.fillStyle = Math.sin(time * 2 + b.x) > 0.3 ? '#38bdf8' : '#64748b';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 2.2, 0, Math.PI * 2);
+                    ctx.fill();
                     break;
                 }
                 default:

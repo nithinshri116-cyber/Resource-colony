@@ -23,6 +23,9 @@
             this.treadPhase = 0;
             this.tireTracks = [];
             this.trackTimer = 0;
+            this.dashGhosts = [];
+            this.dashGhostTimer = 0;
+            this.exhaustTimer = 0;
 
             this.suitLevel = 1;
             this.hp = cfg.MAX_HP;
@@ -167,6 +170,11 @@
                 this.tireTracks[i].life -= dt;
                 if (this.tireTracks[i].life <= 0) this.tireTracks.splice(i, 1);
             }
+            for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+                this.dashGhosts[i].life -= dt;
+                if (this.dashGhosts[i].life <= 0) this.dashGhosts.splice(i, 1);
+            }
+            if (this.exhaustTimer > 0) this.exhaustTimer = Math.max(0, this.exhaustTimer - dt);
         }
 
         updateMotion(dt, game) {
@@ -181,6 +189,12 @@
                 this.dashTimer = Math.max(0, this.dashTimer - dt);
                 this.vx = this.dashDirX * cfg.DASH_SPEED;
                 this.vy = this.dashDirY * cfg.DASH_SPEED;
+                this.dashGhostTimer -= dt;
+                if (this.dashGhostTimer <= 0) {
+                    this.dashGhostTimer = 0.032;
+                    this.dashGhosts.push({ x: this.x, y: this.y, angle: this.bodyAngle, life: 0.22, maxLife: 0.22 });
+                    if (this.dashGhosts.length > 6) this.dashGhosts.shift();
+                }
                 if (Math.random() < 0.75) {
                     game.resources.spawnBurst(this.x, this.y, '#67e8f9', 1, 45, 3.8);
                 }
@@ -196,6 +210,13 @@
                 const targetBodyAngle = Math.atan2(ny, nx);
                 const diff = Math.atan2(Math.sin(targetBodyAngle - this.bodyAngle), Math.cos(targetBodyAngle - this.bodyAngle));
                 this.bodyAngle += diff * Math.min(1, dt * 14);
+
+                if (this.exhaustTimer <= 0) {
+                    this.exhaustTimer = 0.11;
+                    const rx = this.x - Math.cos(this.bodyAngle) * 16;
+                    const ry = this.y - Math.sin(this.bodyAngle) * 16;
+                    game.resources.spawnBurst(rx, ry, 'rgba(148, 163, 184, 0.75)', 1, 22, 2.4);
+                }
             } else {
                 const decelFactor = Math.exp(-14 * dt);
                 this.vx *= decelFactor;
@@ -424,8 +445,8 @@
             return best;
         }
 
-        render(ctx, sprites, time) {
-            // 0. Fading Rover Tire Tracks on ground
+        render(ctx, sprites, time, isDark = false) {
+            // 0. Fading Rover Tire Tracks & Dash Afterimages
             if (this.tireTracks.length > 0) {
                 ctx.save();
                 for (const tr of this.tireTracks) {
@@ -438,37 +459,80 @@
                 ctx.restore();
             }
 
-            // Active mining/repair beam
+            if (this.dashGhosts.length > 0) {
+                ctx.save();
+                for (const gh of this.dashGhosts) {
+                    const a = Math.max(0, (gh.life / gh.maxLife) * 0.38);
+                    ctx.save();
+                    ctx.translate(gh.x, gh.y);
+                    ctx.rotate(gh.angle + Math.PI * 0.5);
+                    ctx.globalAlpha = a;
+                    ctx.fillStyle = '#22d3ee';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, this.radius * 0.88, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                }
+                ctx.restore();
+            }
+
+            // Active mining/repair beam + traveling energy pulse & target lock ring
             if (this.activeBeam) {
+                const bx1 = this.x + Math.cos(this.angle) * 14;
+                const by1 = this.y + Math.sin(this.angle) * 14;
+                const bx2 = this.activeBeam.x2;
+                const by2 = this.activeBeam.y2;
+
                 ctx.save();
                 ctx.strokeStyle = this.activeBeam.color;
-                ctx.lineWidth = 4 + Math.sin(time * 28) * 1.4;
+                ctx.lineWidth = 4.5 + Math.sin(time * 28) * 1.4;
                 ctx.globalAlpha = 0.85;
                 ctx.beginPath();
-                ctx.moveTo(this.x + Math.cos(this.angle) * 14, this.y + Math.sin(this.angle) * 14);
-                ctx.lineTo(this.activeBeam.x2, this.activeBeam.y2);
+                ctx.moveTo(bx1, by1);
+                ctx.lineTo(bx2, by2);
                 ctx.stroke();
 
                 ctx.strokeStyle = '#ffffff';
                 ctx.lineWidth = 1.5;
                 ctx.beginPath();
-                ctx.moveTo(this.x + Math.cos(this.angle) * 14, this.y + Math.sin(this.angle) * 14);
-                ctx.lineTo(this.activeBeam.x2, this.activeBeam.y2);
+                ctx.moveTo(bx1, by1);
+                ctx.lineTo(bx2, by2);
+                ctx.stroke();
+
+                // Siphon direction dot traveling along beam
+                const siphonDir = this.activeBeam.type === 'mine' ? -1 : 1;
+                let bt = (time * 3.4) % 1;
+                if (siphonDir < 0) bt = 1 - bt;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(bx1 + (bx2 - bx1) * bt, by1 + (by2 - by1) * bt, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Target interaction pulse ring
+                ctx.strokeStyle = this.activeBeam.color;
+                ctx.lineWidth = 1.8;
+                ctx.globalAlpha = 0.55 + Math.sin(time * 16) * 0.25;
+                ctx.beginPath();
+                ctx.arc(bx2, by2, 18 + Math.sin(time * 12) * 3, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }
 
-            // Player projectiles
-            ctx.save();
-            for (const p of this.projectiles) {
-                ctx.fillStyle = '#67e8f9';
-                ctx.shadowColor = '#22d3ee';
-                ctx.shadowBlur = 8;
-                ctx.beginPath();
-                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-                ctx.fill();
+            // Player projectiles (fast dual-layer glow, no heavy shadowBlur)
+            if (this.projectiles.length > 0) {
+                ctx.save();
+                for (const p of this.projectiles) {
+                    ctx.fillStyle = 'rgba(34, 211, 238, 0.34)';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius + 3.5, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.beginPath();
+                    ctx.arc(p.x, p.y, p.radius * 0.85, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
             }
-            ctx.restore();
 
             // Distinct Player Beacon Aura (visually separates Pioneer Rover from buildings & resources)
             const speed = Math.hypot(this.vx, this.vy);
@@ -543,6 +607,18 @@
                 ctx.fill();
             }
 
+            // Subtle forward headlight beams in dark/storm conditions
+            if (isDark) {
+                ctx.fillStyle = 'rgba(224, 242, 254, 0.12)';
+                ctx.beginPath();
+                ctx.moveTo(-7, -14);
+                ctx.lineTo(-24, -76);
+                ctx.lineTo(24, -76);
+                ctx.lineTo(7, -14);
+                ctx.closePath();
+                ctx.fill();
+            }
+
             // Draw main Pioneer Rover sprite
             if (sprites.player && sprites.player.complete) {
                 ctx.drawImage(sprites.player, -19, -19, 38, 38);
@@ -554,6 +630,15 @@
                 ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.stroke();
+            }
+
+            // Chassis cargo bay status LED strip
+            const bayRatio = Math.min(1, this.getCargoTotal() / Math.max(1, this.cargoCapacity));
+            ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+            ctx.fillRect(-7, 7, 14, 3.5);
+            if (bayRatio > 0.02) {
+                ctx.fillStyle = bayRatio >= 0.96 ? '#fde047' : '#34d399';
+                ctx.fillRect(-6.5, 7.5, 13 * bayRatio, 2.5);
             }
             ctx.restore();
 

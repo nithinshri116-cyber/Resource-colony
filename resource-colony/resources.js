@@ -5,11 +5,18 @@
 (() => {
     const RC = (window.RC = window.RC || {});
 
+    const MAX_PARTICLES = 280;
+    const MAX_FLYING_ORBS = 80;
+    const MAX_RING_WAVES = 24;
+    const MAX_FLOATING_TEXTS = 30;
+
     class ResourceManager {
         constructor() {
             this.nodes = [];
             this.pickups = [];
             this.particles = [];
+            this.flyingOrbs = [];
+            this.ringWaves = [];
             this.floatingTexts = [];
             this.respawnQueue = [];
         }
@@ -18,6 +25,8 @@
             this.nodes = [];
             this.pickups = [];
             this.particles = [];
+            this.flyingOrbs = [];
+            this.ringWaves = [];
             this.floatingTexts = [];
             this.respawnQueue = [];
         }
@@ -65,6 +74,7 @@
             } else if (collector === 'player' && game && game.player) {
                 const stored = game.player.addCargo(node.type, taken);
                 if (stored > 0) {
+                    this.spawnTransferOrbs(node.x, node.y, game.player.x, game.player.y, cfg.color, 3, 1.15);
                     game.storage.incrementStats({ totalResourcesMined: stored });
                     if (game.addScorePoints) game.addScorePoints('collecting', stored * 1.5);
                     if (game.tutorialState) {
@@ -98,6 +108,7 @@
 
             if (node.amount <= 0) {
                 this.spawnBurst(node.x, node.y, cfg.color, 14, 150);
+                this.spawnRingWave(node.x, node.y, node.radius * 0.6, node.radius * 2.4, cfg.color, 2.5);
                 this.addFloatingText(node.x, node.y - 24, `${cfg.name} Depleted`, '#cbd5e1');
                 this.respawnQueue.push({
                     type: node.type,
@@ -127,7 +138,12 @@
         }
 
         spawnBurst(x, y, color, count = 8, maxSpeed = 120, size = 3.2) {
-            for (let i = 0; i < count; i++) {
+            const avail = Math.max(0, MAX_PARTICLES - this.particles.length);
+            const emitCount = Math.min(count, avail > 0 ? count : 4);
+            if (this.particles.length + emitCount > MAX_PARTICLES) {
+                this.particles.splice(0, (this.particles.length + emitCount) - MAX_PARTICLES);
+            }
+            for (let i = 0; i < emitCount; i++) {
                 const a = Math.random() * Math.PI * 2;
                 const s = (0.25 + Math.random() * 0.75) * maxSpeed;
                 const life = 0.25 + Math.random() * 0.4;
@@ -144,7 +160,54 @@
             }
         }
 
+        spawnTransferOrbs(x1, y1, x2, y2, color, count = 4, speedScale = 1.0) {
+            if (this.flyingOrbs.length + count > MAX_FLYING_ORBS) {
+                this.flyingOrbs.splice(0, Math.min(this.flyingOrbs.length, (this.flyingOrbs.length + count) - MAX_FLYING_ORBS));
+            }
+            const dx = x2 - x1;
+            const dy = y2 - y1;
+            const len = Math.max(1, Math.hypot(dx, dy));
+            const nx = -dy / len;
+            const ny = dx / len;
+            for (let i = 0; i < count; i++) {
+                const dur = (0.28 + Math.random() * 0.16) / Math.max(0.5, speedScale);
+                const arcSign = i % 2 === 0 ? 1 : -1;
+                this.flyingOrbs.push({
+                    x1: x1 + (Math.random() - 0.5) * 10,
+                    y1: y1 + (Math.random() - 0.5) * 10,
+                    x2,
+                    y2,
+                    arcOffset: arcSign * (14 + Math.random() * 18),
+                    nx,
+                    ny,
+                    color,
+                    size: 3.6 + Math.random() * 1.8,
+                    t: -i * 0.045,
+                    dur
+                });
+            }
+        }
+
+        spawnRingWave(x, y, startR = 12, maxR = 64, color = '#38bdf8', lineWidth = 2.5) {
+            if (this.ringWaves.length >= MAX_RING_WAVES) {
+                this.ringWaves.shift();
+            }
+            this.ringWaves.push({
+                x,
+                y,
+                startR,
+                maxR,
+                color,
+                lineWidth,
+                life: 0.42,
+                maxLife: 0.42
+            });
+        }
+
         addFloatingText(x, y, text, color = '#f8fafc') {
+            if (this.floatingTexts.length >= MAX_FLOATING_TEXTS) {
+                this.floatingTexts.shift();
+            }
             this.floatingTexts.push({
                 x,
                 y,
@@ -190,6 +253,22 @@
                 ft.y -= 28 * dt;
                 if (ft.life <= 0) {
                     this.floatingTexts.splice(i, 1);
+                }
+            }
+
+            for (let i = this.flyingOrbs.length - 1; i >= 0; i--) {
+                const o = this.flyingOrbs[i];
+                o.t += dt;
+                if (o.t >= o.dur) {
+                    this.flyingOrbs.splice(i, 1);
+                }
+            }
+
+            for (let i = this.ringWaves.length - 1; i >= 0; i--) {
+                const rw = this.ringWaves[i];
+                rw.life -= dt;
+                if (rw.life <= 0) {
+                    this.ringWaves.splice(i, 1);
                 }
             }
         }
@@ -314,6 +393,39 @@
                 ctx.fill();
                 ctx.stroke();
                 ctx.restore();
+            }
+
+            // Render expanding shockwave rings
+            for (const rw of this.ringWaves) {
+                const prog = 1 - Math.max(0, rw.life / rw.maxLife);
+                const r = rw.startR + (rw.maxR - rw.startR) * prog;
+                ctx.globalAlpha = Math.max(0, (1 - prog) * 0.78);
+                ctx.strokeStyle = rw.color;
+                ctx.lineWidth = rw.lineWidth * (1 - prog * 0.5);
+                ctx.beginPath();
+                ctx.arc(rw.x, rw.y, r, 0, Math.PI * 2);
+                ctx.stroke();
+            }
+
+            // Render siphoned / deposited transfer orbs
+            for (const o of this.flyingOrbs) {
+                if (o.t < 0) continue;
+                const p = Math.min(1, o.t / o.dur);
+                const ease = p * (2 - p);
+                const arc = Math.sin(p * Math.PI) * o.arcOffset;
+                const ox = o.x1 + (o.x2 - o.x1) * ease + o.nx * arc;
+                const oy = o.y1 + (o.y2 - o.y1) * ease + o.ny * arc;
+                ctx.globalAlpha = 0.28;
+                ctx.fillStyle = o.color;
+                ctx.beginPath();
+                ctx.arc(ox, oy, o.size * 1.9, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.globalAlpha = 0.95;
+                ctx.fillStyle = '#ffffff';
+                ctx.beginPath();
+                ctx.arc(ox, oy, o.size * 0.55, 0, Math.PI * 2);
+                ctx.fill();
             }
 
             // Render particles
