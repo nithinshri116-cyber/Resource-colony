@@ -377,14 +377,15 @@
         }
 
         _loop(timestamp) {
-            const dt = Math.min(0.05, (timestamp - this.lastTimestamp) / 1000);
+            const dt = Math.min(0.05, Math.max(0, (timestamp - this.lastTimestamp) / 1000));
             this.lastTimestamp = timestamp;
 
             if (this.state === 'playing') {
-                this._update(dt);
-                this._render(dt);
+                this.handleInput(dt);
+                this.update(dt);
+                this.render(dt);
             } else if (this.state === 'paused' || this.state === 'gameover') {
-                this._render(0);
+                this.render(0);
             } else {
                 const dpr = this.viewMetrics.dpr || 1;
                 this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -394,7 +395,21 @@
             requestAnimationFrame((ts) => this._loop(ts));
         }
 
-        _update(dt) {
+        handleInput(dt) {
+            this.player.handleInput(dt, this.input, this);
+        }
+
+        update(dt) {
+            this.updateTimers(dt);
+            this.updateResources(dt);
+            this.updateEntities(dt);
+            this.detectCollisions();
+            this.handleInteractions(dt);
+            this.ui.updateHUD();
+            this.checkOutcome();
+        }
+
+        updateTimers(dt) {
             this.elapsedTime += dt;
             this.cycleTime = (this.cycleTime + dt) % RC.CONFIG.DAY_CYCLE.DURATION;
             const cycleProgress = this.cycleTime / RC.CONFIG.DAY_CYCLE.DURATION;
@@ -407,21 +422,37 @@
 
             this.audio.setAmbientMood(this.isNight, this.hazards.stormIntensity > 0.3);
 
-            this.resourceSystem.update(dt, this.colony.buildings, this.isNight, this.hazards, this);
-            this.player.update(dt, this.input, this);
-            this.colony.update(dt, this.isNight, this.hazards.enemies, this.player, this);
-            this.hazards.update(dt, this);
-            this.resources.update(dt, this.player, this.colony, this);
+            this.player.updateTimers(dt);
+            this.hazards.updateTimers(dt, this);
+            this.resources.updateTimers(dt, this);
 
-            // Single-screen arena: zero camera panning, subtle screen shake only
             this.camera.x = 0;
             this.camera.y = 0;
             if (this.camera.shake > 0) this.camera.shake = Math.max(0, this.camera.shake - dt * 28);
             this._updateMouseWorld();
+        }
 
-            this.ui.updateHUD();
+        updateResources(dt) {
+            this.resourceSystem.update(dt, this.colony.buildings, this.isNight, this.hazards, this);
+            this.resources.updatePickups(dt, this.player);
+        }
 
-            // Win / Loss checks
+        updateEntities(dt) {
+            this.player.updateMotion(dt, this);
+            this.colony.update(dt, this.isNight, this.hazards.enemies, this.player, this);
+            this.hazards.updateEntities(dt, this);
+        }
+
+        detectCollisions() {
+            RC.Physics.resolveAllCollisions(this);
+        }
+
+        handleInteractions(dt) {
+            this.player.interactWithResources(dt, this);
+            this.player.interactWithColony(dt, this);
+        }
+
+        checkOutcome() {
             if (!this.colony.hub || this.colony.hub.hp <= 0) {
                 this._finishGame(false, 'The Command Hub was destroyed by hostile forces.');
                 return;
@@ -437,6 +468,10 @@
             if (this.hazards.waveState === 'all_cleared') {
                 this._finishGame(true, `All ${this.currentLevel.waves} waves repelled. Colony operational!`);
             }
+        }
+
+        render(dt) {
+            this._render(dt);
         }
 
         _finishGame(victory, reason) {

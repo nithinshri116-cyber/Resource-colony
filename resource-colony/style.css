@@ -977,24 +977,62 @@ button {
 
 .level-card-top {
     display: flex;
-    justify-content: space-between;
     align-items: center;
-    gap: 8px;
-    margin-bottom: 6px;
+    gap: 6px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
 }
 
+.level-num-pill {
+    font-size: 0.68rem;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    padding: 2px 7px;
+    border-radius: 5px;
+    background: rgba(56, 189, 248, 0.18);
+    color: #7dd3fc;
+}
+
+.diff-badge {
+    font-size: 0.65rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 5px;
+}
+.diff-badge.easy { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.diff-badge.normal { background: rgba(56, 189, 248, 0.2); color: #7dd3fc; }
+.diff-badge.challenging { background: rgba(245, 158, 11, 0.22); color: #fcd34d; }
+.diff-badge.hard { background: rgba(249, 115, 22, 0.24); color: #fdba74; }
+.diff-badge.extreme { background: rgba(244, 63, 94, 0.26); color: #fda4af; }
+
 .level-title {
-    font-weight: 700;
-    font-size: 0.98rem;
+    font-weight: 800;
+    font-size: 1.04rem;
+    margin-bottom: 5px;
+    color: #f8fafc;
 }
 
 .level-status {
-    font-size: 0.68rem;
-    font-weight: 700;
-    padding: 2px 7px;
+    margin-left: auto;
+    font-size: 0.66rem;
+    font-weight: 800;
+    padding: 2px 8px;
     border-radius: 999px;
     background: rgba(34, 211, 238, 0.15);
     color: var(--accent-cyan);
+}
+.level-status.cleared {
+    background: rgba(16, 185, 129, 0.2);
+    color: #6ee7b7;
+}
+.level-status.locked {
+    background: rgba(100, 116, 139, 0.25);
+    color: #94a3b8;
+}
+
+.best-score-tag strong {
+    color: #fde047;
 }
 
 .level-sub {

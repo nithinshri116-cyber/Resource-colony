@@ -126,7 +126,6 @@
                 this.toggleModal('screen-gameover', false);
                 const nextId = Number(this.game.currentLevel.id) + 1;
                 if (nextId <= 5) this.game.startLevel(nextId);
-                else this.game.startLevel('endless');
             });
             this.els['btn-gameover-menu'].addEventListener('click', () => this.game.returnToMenu());
 
@@ -333,36 +332,35 @@
                 const unlocked = this.game.storage.isLevelUnlocked(lvl.id);
                 const record = save.completedLevels[String(lvl.id)];
                 const card = document.createElement('button');
-                card.className = `level-card ${unlocked ? '' : 'locked'}`;
+                card.className = `level-card ${unlocked ? 'unlocked' : 'locked'}`;
                 card.disabled = !unlocked;
 
-                const badges = [];
-                if (lvl.hasStorms) badges.push('🌪 Storms');
-                if (lvl.hasMeteors) badges.push('☄ Meteors');
-                if (lvl.hasVents) badges.push('☣ Vents');
-                if (badges.length === 0) badges.push('☀ Standard');
+                const statusText = !unlocked
+                    ? '🔒 LOCKED'
+                    : record
+                        ? '✓ CLEARED'
+                        : '● UNLOCKED';
+                const statusClass = !unlocked ? 'locked' : record ? 'cleared' : 'unlocked';
 
-                let recordHtml = '';
-                if (lvl.id === 'endless') {
-                    recordHtml = save.endlessBest.wave > 0
-                        ? `<span class="record-tag">Best: Wave ${save.endlessBest.wave} (${save.endlessBest.score} pts)</span>`
-                        : '<span class="record-tag">Endless Survival</span>';
-                } else if (record) {
-                    const stars = '★'.repeat(record.stars) + '☆'.repeat(3 - record.stars);
-                    recordHtml = `<span class="stars">${stars}</span> <span class="record-tag">Best ${record.bestScore}</span>`;
-                } else {
-                    recordHtml = `<span class="record-tag">${lvl.waves} Waves</span>`;
-                }
+                const starsHtml = record
+                    ? `<span class="stars">${'★'.repeat(record.stars)}${'☆'.repeat(3 - record.stars)}</span>`
+                    : `<span class="waves-tag">${lvl.waves} Waves</span>`;
+
+                const bestScoreText = record
+                    ? `Best Score: <strong>${record.bestScore.toLocaleString()}</strong>`
+                    : 'Best Score: <strong>—</strong>';
 
                 card.innerHTML = `
                     <div class="level-card-top">
-                        <span class="level-title">${lvl.name}</span>
-                        <span class="level-status">${unlocked ? (record ? 'CLEARED' : 'READY') : '🔒 LOCKED'}</span>
+                        <span class="level-num-pill">LEVEL ${String(lvl.levelNumber || lvl.id).padStart(2, '0')}</span>
+                        <span class="diff-badge ${lvl.difficultyTier || 'normal'}">${(lvl.difficulty || 'Normal').toUpperCase()}</span>
+                        <span class="level-status ${statusClass}">${statusText}</span>
                     </div>
-                    <p class="level-sub">${lvl.subtitle}</p>
+                    <div class="level-title">${lvl.name}</div>
+                    <p class="level-sub">${lvl.description}</p>
                     <div class="level-meta">
-                        <span class="hazard-tags">${badges.join(' · ')}</span>
-                        <div>${recordHtml}</div>
+                        <span class="best-score-tag">${bestScoreText}</span>
+                        <div>${starsHtml}</div>
                     </div>
                 `;
 
@@ -486,7 +484,7 @@
             this._updateWarningStrip(resourceSystem, hubPct, player);
 
             // Day / Night & Wave
-            this.els['hud-sector-name'].textContent = currentLevel.name;
+            this.els['hud-sector-name'].textContent = `Level ${currentLevel.levelNumber || currentLevel.id}: ${currentLevel.name}`;
             this.els['hud-cycle-icon'].textContent = this.game.isNight ? '🌙' : '☀';
             this.els['hud-cycle-label'].textContent = hazards.stormIntensity > 0.3
                 ? 'STORM'
@@ -681,9 +679,9 @@
                 ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
             `;
 
-            const showNext = victory && currentLevel.id !== 'endless' && Number(currentLevel.id) <= 5;
+            const showNext = victory && Number(currentLevel.id) < 5;
             this.els['btn-next-level'].classList.toggle('hidden', !showNext);
-            this.els['btn-next-level'].textContent = Number(currentLevel.id) < 5 ? 'Next Sector →' : 'Play Endless →';
+            this.els['btn-next-level'].textContent = `Next Level (Level ${Number(currentLevel.id) + 1}) →`;
         }
     }
 
