@@ -62,6 +62,16 @@
 
             if (dropPickups) {
                 this.spawnPickup(node.type, node.x + (Math.random() - 0.5) * 18, node.y + (Math.random() - 0.5) * 18, taken);
+            } else if (collector === 'player' && game && game.player) {
+                const stored = game.player.addCargo(node.type, taken);
+                if (stored > 0) {
+                    game.storage.incrementStats({ totalResourcesMined: stored });
+                    if (Math.random() < 0.35) {
+                        this.addFloatingText(node.x, node.y - 18, `+${Math.round(stored)} ${cfg.name.split(' ')[0]}`, cfg.color);
+                    }
+                } else {
+                    this.addFloatingText(game.player.x, game.player.y - 24, 'Cargo Full — Return to Base!', '#fde047');
+                }
             } else if (collector === 'colony' && game && game.colony) {
                 game.colony.addResource(node.type, taken);
                 game.storage.incrementStats({ totalResourcesMined: taken });
@@ -170,13 +180,15 @@
                 p.y += p.vy * dt;
 
                 if (d < player.radius + p.radius + 6) {
-                    colony.addResource(p.type, p.amount);
-                    game.storage.incrementStats({ totalResourcesMined: p.amount });
-                    const cfg = CONFIG.RESOURCES[p.type];
-                    this.addFloatingText(p.x, p.y - 10, `+${Math.round(p.amount)}`, cfg.color);
-                    game.audio.play('pickup');
-                    this.pickups.splice(i, 1);
-                    continue;
+                    const stored = player.addCargo(p.type, p.amount);
+                    if (stored > 0) {
+                        game.storage.incrementStats({ totalResourcesMined: stored });
+                        const cfg = CONFIG.RESOURCES[p.type];
+                        this.addFloatingText(p.x, p.y - 10, `+${Math.round(stored)} Cargo`, cfg.color);
+                        game.audio.play('pickup');
+                        this.pickups.splice(i, 1);
+                        continue;
+                    }
                 }
 
                 if (p.life <= 0) {
@@ -338,8 +350,19 @@
             this.reset();
         }
 
-        reset(startingMaterials = { ore: 100, crystal: 25, biomass: 25 }) {
+        reset(startingMaterials = { ore: 100, crystal: 25, biomass: 25 }, colonyConfig = null) {
             const cr = RC.CONFIG.COLONY_RESOURCES;
+            const cfg = colonyConfig || {};
+            this.colonyConfig = {
+                initialPop: cfg.initialPop ?? cr.population.initial,
+                initialFood: cfg.initialFood ?? cr.food.initial,
+                initialEnergy: cfg.initialEnergy ?? cr.energy.initial,
+                foodThreshold: cfg.foodThreshold ?? cr.population.minFoodThreshold,
+                energyThreshold: cfg.energyThreshold ?? cr.population.minEnergyThreshold,
+                popGrowthRate: cfg.popGrowthRate ?? cr.population.growthRateBase,
+                popDecayRate: cfg.popDecayRate ?? cr.population.starveLossRate
+            };
+
             this.materials = {
                 ore: startingMaterials.ore || 0,
                 crystal: startingMaterials.crystal || 0,
@@ -348,7 +371,7 @@
 
             this.main = {
                 food: {
-                    current: cr.food.initial,
+                    current: this.colonyConfig.initialFood,
                     max: 120,
                     productionRate: 0,
                     consumptionRate: 0,
@@ -356,7 +379,7 @@
                     status: 'balanced'
                 },
                 energy: {
-                    current: cr.energy.initial,
+                    current: this.colonyConfig.initialEnergy,
                     max: 150,
                     productionRate: 0,
                     consumptionRate: 0,
@@ -364,8 +387,8 @@
                     status: 'balanced'
                 },
                 population: {
-                    current: cr.population.initial,
-                    exact: cr.population.initial,
+                    current: this.colonyConfig.initialPop,
+                    exact: this.colonyConfig.initialPop,
                     max: 12,
                     productionRate: 0,
                     consumptionRate: 0,
@@ -477,24 +500,23 @@
 
             food.current = RC.Physics.clamp(food.current + food.netRate * dt, 0, food.max);
 
-            // 5. Update Population based on Food and Energy availability
-            const popCfg = COLONY_RESOURCES.population;
-            const hasFoodSurplus = food.current >= popCfg.minFoodThreshold;
-            const hasEnergySurplus = energy.current >= popCfg.minEnergyThreshold;
+            // 5. Gradual, deterministic Population update driven by Food & Energy availability and level config
+            const popCfg = this.colonyConfig;
+            const hasSufficientFood = food.current >= popCfg.foodThreshold;
+            const hasSufficientEnergy = energy.current >= popCfg.energyThreshold;
 
             let popProd = 0;
             let popCons = 0;
 
             if (food.current <= 0.05 || energy.current <= 0.05) {
-                // Starvation or Life-Support Blackout causes population decline
-                if (food.current <= 0.05) popCons += popCfg.starveLossRate;
-                if (energy.current <= 0.05) popCons += popCfg.blackoutLossRate;
-            } else if (hasFoodSurplus && hasEnergySurplus && population.exact < population.max) {
-                // Growth scales with how abundant Food & Energy reserves are
-                const foodRatio = RC.Physics.clamp(food.current / Math.max(1, food.max * 0.45), 0.3, 1.4);
-                const energyRatio = RC.Physics.clamp(energy.current / Math.max(1, energy.max * 0.45), 0.3, 1.4);
-                popProd = popCfg.growthRateBase * Math.min(foodRatio, energyRatio);
+                // Insufficient Food or Energy: population gradually decreases at deterministic rate
+                if (food.current <= 0.05) popCons += popCfg.popDecayRate;
+                if (energy.current <= 0.05) popCons += popCfg.popDecayRate * 0.75;
+            } else if (hasSufficientFood && hasSufficientEnergy && population.exact < population.max) {
+                // Sufficient resources: population grows gradually according to level configuration
+                popProd = popCfg.popGrowthRate;
             }
+            // Otherwise (at pop cap or in low-buffer state): population remains stable (popProd = 0, popCons = 0)
 
             population.productionRate = popProd;
             population.consumptionRate = popCons;

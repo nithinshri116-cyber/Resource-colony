@@ -100,6 +100,11 @@ html, body {
 .res-pill.ore .res-icon { color: var(--accent-amber); }
 .res-pill.crystal .res-icon { color: var(--accent-purple); }
 .res-pill.biomass .res-icon { color: var(--accent-green); }
+.res-pill.cargo .res-icon { color: var(--accent-cyan); }
+.res-pill.cargo.full {
+    border-color: #fde047;
+    background: rgba(120, 53, 15, 0.72);
+}
 .res-pill.power .res-icon { color: var(--accent-blue); }
 .res-pill.power.danger {
     border-color: var(--accent-red);

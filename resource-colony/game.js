@@ -317,7 +317,7 @@
             this.resources.reset();
             RC.LevelManager.populateResources(levelConfig, this.resources, this.obstacles, world.hubX, world.hubY, world.zones);
 
-            this.colony.reset(levelConfig.startingResources);
+            this.colony.reset(levelConfig.startingResources, levelConfig.colonyConfig);
             this.colony.initHub(world.hubX, world.hubY);
 
             this.player.reset(world.hubX, world.hubY + 86);

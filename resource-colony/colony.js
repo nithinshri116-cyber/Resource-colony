@@ -12,8 +12,8 @@
             this.reset();
         }
 
-        reset(startingResources = { ore: 90, crystal: 20, biomass: 20 }) {
-            this.resourceSystem.reset(startingResources);
+        reset(startingResources = { ore: 90, crystal: 20, biomass: 20 }, colonyConfig = null) {
+            this.resourceSystem.reset(startingResources, colonyConfig);
             this.inventory = this.resourceSystem.materials;
             this.buildings = [];
             this.drones = [];
@@ -21,6 +21,8 @@
             this.chainArcs = [];
             this.repairBeams = [];
             this.selectedBuildingId = null;
+            this.depositRadius = 105;
+            this.depositFlash = 0;
 
             this.powerSupply = 0;
             this.powerDemand = 0;
@@ -259,6 +261,7 @@
             this.repairBeams = [];
 
             // 1. Sync Energy & Operational Efficiency from CentralResourceSystem
+            if (this.depositFlash > 0) this.depositFlash = Math.max(0, this.depositFlash - dt);
             let o2 = 0;
             for (const b of this.buildings) {
                 const def = BUILD_DEFS[b.type];
@@ -266,6 +269,14 @@
                 if (def.o2Delta) o2 += Math.round(def.o2Delta * lvScale);
                 if (b.hitFlash > 0) b.hitFlash = Math.max(0, b.hitFlash - dt);
                 if (b.buildAnim > 0) b.buildAnim = Math.max(0, b.buildAnim - dt);
+            }
+
+            // Check Rover Resource Deposit at Colony Base (Command Hub)
+            if (this.hub && player && player.getCargoTotal() > 0.2) {
+                const dHub = RC.Physics.dist(player.x, player.y, this.hub.x, this.hub.y);
+                if (dHub <= this.depositRadius) {
+                    this.depositFromPlayer(player, game);
+                }
             }
 
             const energyState = this.resourceSystem.main.energy;
@@ -402,6 +413,29 @@
             this._updateDrones(dt, game);
         }
 
+        depositFromPlayer(player, game) {
+            if (!this.hub || !player) return false;
+            const total = player.getCargoTotal();
+            if (total <= 0) return false;
+
+            const parts = [];
+            for (const type of ['ore', 'crystal', 'biomass']) {
+                const amt = player.cargo[type] || 0;
+                if (amt > 0) {
+                    this.addResource(type, amt);
+                    const cfg = RC.CONFIG.RESOURCES[type];
+                    parts.push(`+${Math.round(amt)} ${cfg.name.split(' ')[0]}`);
+                }
+            }
+            player.clearCargo();
+            this.depositFlash = 0.55;
+
+            game.resources.spawnBurst(this.hub.x, this.hub.y, '#38bdf8', 14, 125);
+            game.resources.addFloatingText(this.hub.x, this.hub.y - 46, `Deposited: ${parts.join(' ')}`, '#67e8f9');
+            game.audio.play('pickup');
+            return true;
+        }
+
         _findNearestEnemy(x, y, range, enemies) {
             let best = null;
             let bestDistSq = range * range;
@@ -501,8 +535,35 @@
         render(ctx, sprites, time, game) {
             const { BUILDINGS } = RC.CONFIG;
 
-            // 1. Oxygen safe-zone rings & Power conduit lines
+            // 1. Oxygen safe-zone rings, Base Deposit Point & Power conduit lines
             ctx.save();
+            if (this.hub) {
+                const hasCargo = game.player && game.player.getCargoTotal() > 0.2;
+                const dR = this.depositRadius;
+                ctx.save();
+                ctx.translate(this.hub.x, this.hub.y);
+
+                // Resource Deposit Point Ring
+                const pulse = 0.55 + Math.sin(time * 4) * 0.25;
+                ctx.strokeStyle = this.depositFlash > 0
+                    ? 'rgba(52, 211, 153, 0.95)'
+                    : hasCargo
+                        ? `rgba(253, 224, 71, ${pulse})`
+                        : 'rgba(56, 189, 248, 0.34)';
+                ctx.lineWidth = hasCargo || this.depositFlash > 0 ? 2.8 : 1.6;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath();
+                ctx.arc(0, 0, dR, time * 0.4, time * 0.4 + Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = hasCargo ? '#fde047' : 'rgba(125, 211, 252, 0.72)';
+                ctx.fillText(hasCargo ? '▼ DEPOSIT CARGO HERE ▼' : 'RESOURCE DEPOSIT POINT', 0, dR + 13);
+                ctx.restore();
+            }
+
             for (const b of this.buildings) {
                 const def = BUILDINGS[b.type];
                 if (def.o2Radius) {
@@ -588,8 +649,39 @@
                     }
                 }
 
-                // Health bar when damaged or selected
-                if (b.hp < b.maxHp || isSelected) {
+                // Health bar when damaged, selected, or Command Hub (always shows Colony Health Indicator)
+                if (b.type === 'hub') {
+                    const barW = 86;
+                    const pct = Math.max(0, b.hp / b.maxHp);
+                    ctx.fillStyle = 'rgba(2, 6, 23, 0.88)';
+                    ctx.fillRect(-barW / 2, -b.radius - 20, barW, 8);
+                    ctx.fillStyle = pct > 0.5 ? '#22c55e' : pct > 0.25 ? '#f59e0b' : '#ef4444';
+                    ctx.fillRect(-barW / 2 + 1, -b.radius - 19, (barW - 2) * pct, 6);
+                    ctx.strokeStyle = 'rgba(148, 163, 184, 0.6)';
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(-barW / 2, -b.radius - 20, barW, 8);
+
+                    ctx.font = '700 9px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = '#e0f2fe';
+                    ctx.fillText(`COLONY HP ${Math.ceil(b.hp)}/${b.maxHp}`, 0, -b.radius - 24);
+
+                    // Compact in-world Food Storage, Energy Storage & Population tracking gauges on Base
+                    const main = this.resourceSystem.main;
+                    const fPct = main.food.max > 0 ? main.food.current / main.food.max : 0;
+                    const ePct = main.energy.max > 0 ? main.energy.current / main.energy.max : 0;
+                    ctx.fillStyle = 'rgba(2, 6, 23, 0.84)';
+                    ctx.fillRect(-44, b.radius + 9, 41, 5);
+                    ctx.fillRect(3, b.radius + 9, 41, 5);
+                    ctx.fillStyle = main.food.status === 'critical' ? '#ef4444' : '#4ade80';
+                    ctx.fillRect(-44, b.radius + 9, 41 * fPct, 5);
+                    ctx.fillStyle = main.energy.status === 'critical' ? '#ef4444' : '#fde047';
+                    ctx.fillRect(3, b.radius + 9, 41 * ePct, 5);
+
+                    ctx.font = '700 8.5px "Segoe UI", system-ui, sans-serif';
+                    ctx.fillStyle = '#cbd5e1';
+                    ctx.fillText(`F:${Math.round(main.food.current)}  E:${Math.round(main.energy.current)}  POP:${main.population.current}/${main.population.max}`, 0, b.radius + 24);
+                } else if (b.hp < b.maxHp || isSelected) {
                     const barW = Math.max(36, b.size * 0.85);
                     const pct = Math.max(0, b.hp / b.maxHp);
                     ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';

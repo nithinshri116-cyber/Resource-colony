@@ -24,7 +24,7 @@
                 'btn-play', 'btn-play-sub', 'btn-open-levels', 'btn-close-levels', 'btn-menu-sound',
                 'menu-sound-icon', 'menu-sound-state', 'menu-sound-led', 'menu-diff-badge',
                 'menu-stat-sectors', 'menu-stat-mined', 'menu-stat-kills',
-                'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass',
+                'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass', 'hud-cargo', 'hud-cargo-pill',
                 'hud-food-card', 'hud-food-val', 'hud-food-bar', 'hud-food-rate',
                 'hud-energy-card', 'hud-energy-val', 'hud-energy-bar', 'hud-energy-rate',
                 'hud-pop-card', 'hud-pop-val', 'hud-pop-bar', 'hud-pop-rate',
@@ -421,6 +421,12 @@
             this.els['hud-crystal'].textContent = Math.floor(colony.inventory.crystal);
             this.els['hud-biomass'].textContent = Math.floor(colony.inventory.biomass);
 
+            const cargoCur = Math.round(player.getCargoTotal());
+            this.els['hud-cargo'].textContent = `${cargoCur}/${player.cargoCapacity}`;
+            if (this.els['hud-cargo-pill']) {
+                this.els['hud-cargo-pill'].classList.toggle('full', cargoCur >= player.cargoCapacity);
+            }
+
             // Centralized Main Colony Resources (Food, Energy, Population)
             this._updateMainResourceCard('food', resourceSystem.main.food, 0);
             this._updateMainResourceCard('energy', resourceSystem.main.energy, 0);
@@ -527,7 +533,17 @@
             this.els['inspector-title'].textContent = def.name;
             this.els['inspector-level'].textContent = `Lv.${b.level}`;
             this.els['inspector-hp'].textContent = `HP ${Math.ceil(b.hp)} / ${b.maxHp}`;
-            this.els['inspector-desc'].textContent = def.description;
+            if (b.type === 'hub') {
+                const { food, energy, population } = this.game.resourceSystem.main;
+                const popStatus = population.netRate > 0.01 ? 'Growing' : population.netRate < -0.01 ? 'Declining' : 'Stable';
+                this.els['inspector-desc'].innerHTML =
+                    `<strong>Central Management Hub</strong><br/>` +
+                    `Food Storage: ${Math.round(food.current)}/${food.max} (${food.netRate >= 0 ? '+' : ''}${food.netRate.toFixed(1)}/s)<br/>` +
+                    `Energy Storage: ${Math.round(energy.current)}/${energy.max} (${energy.netRate >= 0 ? '+' : ''}${energy.netRate.toFixed(1)}/s)<br/>` +
+                    `Population: ${population.current}/${population.max} (${popStatus})`;
+            } else {
+                this.els['inspector-desc'].textContent = def.description;
+            }
 
             const upgCost = this.game.colony.getUpgradeCost(b);
             const upgBtn = this.els['btn-upgrade-bld'];

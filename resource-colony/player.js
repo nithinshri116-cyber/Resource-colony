@@ -43,6 +43,27 @@
             this.projectiles = [];
             this.activeBeam = null; // { type: 'mine'|'repair', x2, y2, color }
             this.mineTickTimer = 0;
+
+            this.cargo = { ore: 0, crystal: 0, biomass: 0 };
+            this.cargoCapacity = 45;
+        }
+
+        getCargoTotal() {
+            return this.cargo.ore + this.cargo.crystal + this.cargo.biomass;
+        }
+
+        addCargo(type, amount) {
+            if (!this.cargo.hasOwnProperty(type) || amount <= 0) return 0;
+            const space = Math.max(0, this.cargoCapacity - this.getCargoTotal());
+            const added = Math.min(space, amount);
+            if (added > 0) {
+                this.cargo[type] = Math.round((this.cargo[type] + added) * 10) / 10;
+            }
+            return added;
+        }
+
+        clearCargo() {
+            this.cargo = { ore: 0, crystal: 0, biomass: 0 };
         }
 
         getSuitUpgradeCost() {
@@ -66,6 +87,7 @@
             this.hp = this.maxHp;
             this.maxO2 += 20;
             this.o2 = this.maxO2;
+            this.cargoCapacity += 20;
             game.resources.spawnBurst(this.x, this.y, '#38bdf8', 18, 160);
             game.resources.addFloatingText(this.x, this.y - 30, `Exo-Suit Lv.${this.suitLevel}!`, '#38bdf8');
             game.audio.play('upgrade');
@@ -257,7 +279,7 @@
                     if (this.mineTickTimer >= 0.22) {
                         this.mineTickTimer = 0;
                         const amt = cfg.MINE_RATE * suitMult * 0.22;
-                        game.resources.harvestNode(mineTarget, amt, 'colony', game, false);
+                        game.resources.harvestNode(mineTarget, amt, 'player', game, false);
                         game.audio.play('mine');
                     }
                 }
@@ -527,6 +549,19 @@
             }
 
             ctx.restore();
+
+            // Rover Cargo Hold indicator ring segment when carrying resources
+            const cargoRatio = Math.min(1, this.getCargoTotal() / Math.max(1, this.cargoCapacity));
+            if (cargoRatio > 0.01) {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.strokeStyle = cargoRatio >= 0.98 ? '#fde047' : '#10b981';
+                ctx.lineWidth = 3;
+                ctx.beginPath();
+                ctx.arc(0, 0, this.radius + 9.5, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * cargoRatio);
+                ctx.stroke();
+                ctx.restore();
+            }
 
             // Low O2 warning halo
             if (!this.inOxygenZone && this.o2 < 35) {

@@ -17,6 +17,15 @@
             hasMeteors: false,
             hasVents: false,
             startingResources: { ore: 100, crystal: 25, biomass: 25 },
+            colonyConfig: {
+                initialPop: 6,
+                initialFood: 60,
+                initialEnergy: 80,
+                foodThreshold: 15,
+                energyThreshold: 15,
+                popGrowthRate: 0.14,
+                popDecayRate: 0.16
+            },
             terrainTheme: {
                 groundA: '#0d1b2a',
                 groundB: '#12263a',
@@ -38,6 +47,15 @@
             hasMeteors: false,
             hasVents: false,
             startingResources: { ore: 110, crystal: 35, biomass: 30 },
+            colonyConfig: {
+                initialPop: 6,
+                initialFood: 55,
+                initialEnergy: 75,
+                foodThreshold: 18,
+                energyThreshold: 18,
+                popGrowthRate: 0.12,
+                popDecayRate: 0.18
+            },
             terrainTheme: {
                 groundA: '#231914',
                 groundB: '#2d2018',
@@ -59,6 +77,15 @@
             hasMeteors: true,
             hasVents: false,
             startingResources: { ore: 120, crystal: 45, biomass: 30 },
+            colonyConfig: {
+                initialPop: 7,
+                initialFood: 55,
+                initialEnergy: 75,
+                foodThreshold: 20,
+                energyThreshold: 20,
+                popGrowthRate: 0.10,
+                popDecayRate: 0.20
+            },
             terrainTheme: {
                 groundA: '#171128',
                 groundB: '#1f1636',
@@ -80,6 +107,15 @@
             hasMeteors: false,
             hasVents: true,
             startingResources: { ore: 135, crystal: 55, biomass: 35 },
+            colonyConfig: {
+                initialPop: 7,
+                initialFood: 55,
+                initialEnergy: 75,
+                foodThreshold: 22,
+                energyThreshold: 22,
+                popGrowthRate: 0.09,
+                popDecayRate: 0.22
+            },
             terrainTheme: {
                 groundA: '#1e1316',
                 groundB: '#2a181c',
@@ -101,6 +137,15 @@
             hasMeteors: true,
             hasVents: true,
             startingResources: { ore: 160, crystal: 70, biomass: 45 },
+            colonyConfig: {
+                initialPop: 8,
+                initialFood: 60,
+                initialEnergy: 80,
+                foodThreshold: 24,
+                energyThreshold: 24,
+                popGrowthRate: 0.08,
+                popDecayRate: 0.24
+            },
             terrainTheme: {
                 groundA: '#0b0f19',
                 groundB: '#111827',
@@ -122,6 +167,15 @@
             hasMeteors: true,
             hasVents: true,
             startingResources: { ore: 140, crystal: 50, biomass: 35 },
+            colonyConfig: {
+                initialPop: 6,
+                initialFood: 60,
+                initialEnergy: 80,
+                foodThreshold: 18,
+                energyThreshold: 18,
+                popGrowthRate: 0.10,
+                popDecayRate: 0.20
+            },
             terrainTheme: {
                 groundA: '#0f172a',
                 groundB: '#162238',
