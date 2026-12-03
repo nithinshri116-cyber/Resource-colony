@@ -193,6 +193,7 @@
         }
 
         updateTimers(dt, game) {
+            if (this.levelConfig && this.levelConfig.noHazards) return;
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
             // 1. Wave State Machine & Spawn Timers
@@ -305,6 +306,7 @@
         }
 
         updateEntities(dt, game) {
+            if (this.levelConfig && this.levelConfig.noHazards) return;
             const { Physics, colony, player } = { Physics: RC.Physics, colony: game.colony, player: game.player };
 
             // Update Enemies AI & kinematics (collisions resolved in Physics.resolveAllCollisions)

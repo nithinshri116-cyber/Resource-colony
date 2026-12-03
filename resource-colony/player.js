@@ -306,7 +306,7 @@
             if (this.inOxygenZone) {
                 this.o2 = Math.min(this.maxO2, this.o2 + cfg.O2_REFILL_RATE * dt);
             } else {
-                let drain = cfg.O2_DRAIN_OUTSIDE;
+                let drain = cfg.O2_DRAIN_OUTSIDE * ((game.currentLevel && game.currentLevel.o2DrainScale) ?? 1.0);
                 if (game.isNight) drain *= cfg.O2_DRAIN_NIGHT_MULT;
                 if (game.hazards.stormIntensity > 0.2) drain *= cfg.O2_DRAIN_STORM_MULT;
                 this.o2 = Math.max(0, this.o2 - drain * dt);

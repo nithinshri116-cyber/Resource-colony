@@ -12,22 +12,30 @@
             name: 'Colony Foundation',
             difficulty: 'Easy',
             difficultyTier: 'easy',
-            subtitle: 'Establish life support & perimeter defenses',
-            description: 'Establish core life support, Solar Arrays, and Pulse Turrets to defend your initial settlement across 3 waves.',
-            waves: 3,
-            firstWaveDelay: 32,
+            mode: 'timed_survival',
+            durationSeconds: 90,
+            noHazards: true,
+            o2DrainScale: 0.25,
+            minRequirements: { food: 35, energy: 45, population: 5 },
+            subtitle: 'Balance Food, Energy & Population',
+            description: 'Collect Food (West) and Energy (East), deposit at the Central Colony Base, and sustain your colony until the timer ends.',
+            waves: 0,
+            firstWaveDelay: 90,
             hasStorms: false,
             hasMeteors: false,
             hasVents: false,
-            startingResources: { ore: 100, crystal: 25, biomass: 25 },
+            startingResources: { ore: 80, crystal: 15, biomass: 15 },
             colonyConfig: {
                 initialPop: 6,
-                initialFood: 60,
-                initialEnergy: 80,
-                foodThreshold: 15,
-                energyThreshold: 15,
-                popGrowthRate: 0.14,
-                popDecayRate: 0.16
+                initialFood: 48,
+                initialEnergy: 58,
+                foodThreshold: 25,
+                energyThreshold: 30,
+                popGrowthRate: 0.10,
+                popDecayRate: 0.14,
+                consumptionRampSeconds: 25,
+                hubFoodProdScale: 0.35,
+                hubEnergyProdScale: 0.15
             },
             terrainTheme: {
                 groundA: '#0d1b2a',
@@ -36,8 +44,8 @@
                 rockStroke: '#475569',
                 crater: 'rgba(15, 23, 42, 0.45)'
             },
-            nodeCounts: { ore: 16, crystal: 6, biomass: 10 },
-            obstacleCount: 14
+            nodeCounts: { ore: 2, crystal: 4, biomass: 4 },
+            obstacleCount: 4
         },
         {
             id: 2,
@@ -187,7 +195,61 @@
             const hubX = WIDTH * 0.5;
             const hubY = HEIGHT * 0.49;
 
-            // Clearly separated single-screen landscape zones
+            // Level 1: Clear two-step Food (West) & Energy (East) layout with simple navigation & limited static rocks
+            if (levelConfig.mode === 'timed_survival') {
+                const zones = {
+                    base: {
+                        label: 'COLONY BASE',
+                        x: hubX,
+                        y: hubY,
+                        rx: 185,
+                        ry: 138
+                    },
+                    resources: [
+                        {
+                            id: 'food_zone',
+                            label: 'FOOD COLLECTION AREA',
+                            type: 'biomass',
+                            x: 195,
+                            y: hubY,
+                            rx: 118,
+                            ry: 155,
+                            fill: 'rgba(6, 95, 70, 0.24)',
+                            stroke: 'rgba(16, 185, 129, 0.55)'
+                        },
+                        {
+                            id: 'energy_zone',
+                            label: 'ENERGY COLLECTION AREA',
+                            type: 'crystal',
+                            x: WIDTH - 195,
+                            y: hubY,
+                            rx: 118,
+                            ry: 155,
+                            fill: 'rgba(14, 116, 144, 0.22)',
+                            stroke: 'rgba(56, 189, 248, 0.55)'
+                        }
+                    ]
+                };
+
+                const craters = [
+                    { x: 350, y: 155, radius: 26 },
+                    { x: WIDTH - 350, y: 155, radius: 24 },
+                    { x: 360, y: 550, radius: 28 },
+                    { x: WIDTH - 360, y: 550, radius: 26 }
+                ];
+
+                // 4 limited static obstacles placed off the straight West-Center-East pathways
+                const obstacles = [
+                    this._makeRockObstacle(415, 195, 28),
+                    this._makeRockObstacle(415, 515, 28),
+                    this._makeRockObstacle(WIDTH - 415, 195, 28),
+                    this._makeRockObstacle(WIDTH - 415, 515, 28)
+                ];
+
+                return { hubX, hubY, obstacles, craters, zones };
+            }
+
+            // Clearly separated single-screen landscape zones for Levels 2-5
             const zones = {
                 base: {
                     label: 'COLONY BASE',
@@ -311,6 +373,30 @@
 
         static populateResources(levelConfig, resourceMgr, obstacles, hubX, hubY, zones) {
             const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+
+            if (levelConfig.mode === 'timed_survival') {
+                const foodZone = zones.resources.find((z) => z.id === 'food_zone');
+                const energyZone = zones.resources.find((z) => z.id === 'energy_zone');
+
+                const foodOffsets = [
+                    { dx: -35, dy: -82 }, { dx: 38, dy: -32 }, { dx: -32, dy: 38 }, { dx: 35, dy: 88 }
+                ];
+                for (const off of foodOffsets) {
+                    resourceMgr.spawnNode('biomass', foodZone.x + off.dx, foodZone.y + off.dy, 150);
+                }
+
+                const energyOffsets = [
+                    { dx: -35, dy: -82 }, { dx: 35, dy: -32 }, { dx: -32, dy: 38 }, { dx: 38, dy: 88 }
+                ];
+                for (const off of energyOffsets) {
+                    resourceMgr.spawnNode('crystal', energyZone.x + off.dx, energyZone.y + off.dy, 150);
+                }
+
+                // Optional Ore deposits north/south of Base for building Solar Arrays or Bio-Domes
+                resourceMgr.spawnNode('ore', hubX, hubY - 178, 120);
+                resourceMgr.spawnNode('ore', hubX, hubY + 178, 120);
+                return;
+            }
 
             // Place distinct resource clusters inside their dedicated extraction zones
             const oreZone = zones.resources.find((z) => z.id === 'ore_ridge');

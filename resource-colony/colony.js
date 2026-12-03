@@ -383,13 +383,22 @@
             if (total <= 0) return false;
 
             const parts = [];
+            let depositedTotal = 0;
             for (const type of ['ore', 'crystal', 'biomass']) {
                 const amt = player.cargo[type] || 0;
                 if (amt > 0) {
                     this.addResource(type, amt);
+                    depositedTotal += amt;
+                    if (game.tutorialState) {
+                        if (type === 'biomass') game.tutorialState.depositedFood = true;
+                        if (type === 'crystal') game.tutorialState.depositedEnergy = true;
+                    }
                     const cfg = RC.CONFIG.RESOURCES[type];
                     parts.push(`+${Math.round(amt)} ${cfg.name.split(' ')[0]}`);
                 }
+            }
+            if (depositedTotal > 0) {
+                game.score += Math.round(depositedTotal * 2);
             }
             player.clearCargo();
             this.depositFlash = 0.55;

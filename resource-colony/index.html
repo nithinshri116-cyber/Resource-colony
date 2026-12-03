@@ -147,6 +147,15 @@
         <div id="toast-banner" class="toast-banner hidden"></div>
         </div>
 
+        <!-- Level 1 Guided Tutorial Tracker -->
+        <aside id="tutorial-tracker" class="tutorial-tracker hidden">
+            <div class="tut-header">COLONY FOUNDATION GUIDE</div>
+            <div id="tut-step-1" class="tut-step">☐ 1. Collect Food (West Zone · E / Click)</div>
+            <div id="tut-step-2" class="tut-step">☐ 2. Deposit Food at Central Base</div>
+            <div id="tut-step-3" class="tut-step">☐ 3. Collect Energy (East Zone · E / Click)</div>
+            <div id="tut-step-4" class="tut-step">☐ 4. Deposit Energy &amp; hold until 00:00</div>
+        </aside>
+
         <!-- Selected Building Inspector -->
         <aside id="inspector-panel" class="inspector-panel hidden">
             <div class="inspector-header">
@@ -330,6 +339,37 @@
                 <button id="btn-next-level" class="btn-primary hidden">Next Sector →</button>
                 <button id="btn-retry-level" class="btn-secondary">Replay Sector</button>
                 <button id="btn-gameover-menu" class="btn-secondary">Sector Select</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- LEVEL 1 INTRODUCTION TUTORIAL MODAL -->
+    <section id="modal-tutorial" class="overlay-screen hidden">
+        <div class="modal-card wide tutorial-modal">
+            <div class="title-eyebrow">LEVEL 01 · INTRODUCTION BRIEFING</div>
+            <h2>COLONY FOUNDATION</h2>
+            <p class="modal-sub">Learn how to balance <b>Food</b>, <b>Energy</b>, and <b>Population</b> in a safe, hazard-free sector.</p>
+            <div class="manual-grid">
+                <div>
+                    <h3>Two-Step Resource Loop</h3>
+                    <ul>
+                        <li><b>1. Collect Food (West):</b> Drive your Rover (<b>WASD / Arrows</b>) to the green <b>Food Collection Area</b> and hold <b>E</b> or <b>Left Click</b> to gather Food.</li>
+                        <li><b>2. Deposit at Base:</b> Drive back into the <b>Central Colony Base</b> ring to unload your Rover Cargo into Food storage.</li>
+                        <li><b>3. Collect Energy (East):</b> Drive to the cyan <b>Energy Collection Area</b>, harvest Energy Crystals, and deposit them at Base.</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3>Mission Rules</h3>
+                    <ul>
+                        <li><b>Continuous Consumption:</b> Your colonists steadily consume Food &amp; Energy (starting gently and ramping up).</li>
+                        <li><b>Win Condition:</b> Keep <b>Food ≥ 35</b>, <b>Energy ≥ 45</b>, and <b>Population ≥ 5</b> until the <b>01:30</b> timer reaches zero.</li>
+                        <li><b>Lose Condition:</b> Colony Population reaches <b>0</b> or Colony Health reaches <b>0</b>.</li>
+                        <li><b>No Moving Hazards:</b> Focus on smooth navigation and keeping your colony supplied!</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button id="btn-start-tutorial" class="btn-primary">Start Mission →</button>
             </div>
         </div>
     </section>

@@ -66,6 +66,10 @@
                 const stored = game.player.addCargo(node.type, taken);
                 if (stored > 0) {
                     game.storage.incrementStats({ totalResourcesMined: stored });
+                    if (game.tutorialState) {
+                        if (node.type === 'biomass') game.tutorialState.collectedFood = true;
+                        if (node.type === 'crystal') game.tutorialState.collectedEnergy = true;
+                    }
                     if (Math.random() < 0.35) {
                         this.addFloatingText(node.x, node.y - 18, `+${Math.round(stored)} ${cfg.name.split(' ')[0]}`, cfg.color);
                     }
@@ -350,7 +354,10 @@
                 foodThreshold: cfg.foodThreshold ?? cr.population.minFoodThreshold,
                 energyThreshold: cfg.energyThreshold ?? cr.population.minEnergyThreshold,
                 popGrowthRate: cfg.popGrowthRate ?? cr.population.growthRateBase,
-                popDecayRate: cfg.popDecayRate ?? cr.population.starveLossRate
+                popDecayRate: cfg.popDecayRate ?? cr.population.starveLossRate,
+                consumptionRampSeconds: cfg.consumptionRampSeconds ?? 0,
+                hubFoodProdScale: cfg.hubFoodProdScale ?? 1.0,
+                hubEnergyProdScale: cfg.hubEnergyProdScale ?? 1.0
             };
 
             this.materials = {
@@ -400,10 +407,10 @@
 
             // Harvesting/depositing Biomass supplements Food; Crystal supplements Energy reserve
             if (type === 'biomass' && amount > 0) {
-                const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio || 1.25;
+                const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio || 1.35;
                 this.main.food.current = Math.min(this.main.food.max, this.main.food.current + amount * ratio);
             } else if (type === 'crystal' && amount > 0) {
-                this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * 0.75);
+                this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * 1.35);
             }
             if (this.onChange) this.onChange();
         }
@@ -443,14 +450,18 @@
                 const lvScale = 1 + (b.level - 1) * 0.35;
 
                 if (def.foodCap) foodMax += Math.round(def.foodCap * lvScale);
-                if (def.foodProd) foodProd += def.foodProd * lvScale;
+                if (def.foodProd) {
+                    const fScale = b.type === 'hub' ? this.colonyConfig.hubFoodProdScale : 1.0;
+                    foodProd += def.foodProd * lvScale * fScale;
+                }
 
                 if (def.energyCap) energyMax += Math.round(def.energyCap * lvScale);
                 if (def.energyProd) {
-                    const eRate = isNight && typeof def.energyNightProd === 'number'
+                    const eBase = isNight && typeof def.energyNightProd === 'number'
                         ? def.energyNightProd
                         : def.energyProd;
-                    energyProd += eRate * lvScale;
+                    const eScale = b.type === 'hub' ? this.colonyConfig.hubEnergyProdScale : 1.0;
+                    energyProd += eBase * lvScale * eScale;
                 }
                 if (def.energyCons) buildingEnergyCons += def.energyCons;
 
@@ -465,10 +476,16 @@
             const currentPop = Math.max(0, population.current);
             this.workforceEfficiency = 1 + Math.min(0.35, Math.max(0, currentPop - 4) * 0.025);
 
+            // Gradual consumption ramp (e.g. Level 1 gently introduces resource consumption)
+            const rampSec = this.colonyConfig.consumptionRampSeconds || 0;
+            const rampFactor = rampSec > 0 && game
+                ? RC.Physics.clamp(0.45 + 0.55 * (game.elapsedTime / rampSec), 0.45, 1.0)
+                : 1.0;
+
             // 3. Calculate Energy consumption (buildings + colonist life support + storm filtration)
             const stormFactor = hazards && hazards.stormIntensity > 0.25 ? 1.2 : 1.0;
             const popEnergyCons = currentPop * COLONY_RESOURCES.energy.perPopConsumption;
-            const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor;
+            const totalEnergyCons = (buildingEnergyCons + popEnergyCons) * stormFactor * rampFactor;
 
             energy.productionRate = energyProd;
             energy.consumptionRate = totalEnergyCons;
@@ -485,7 +502,7 @@
 
             // 4. Calculate Food production & consumption (Food supports population survival)
             const effectiveFoodProd = foodProd * this.operationalEfficiency * this.workforceEfficiency;
-            const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption;
+            const foodCons = currentPop * COLONY_RESOURCES.food.perPopConsumption * rampFactor;
 
             food.productionRate = effectiveFoodProd;
             food.consumptionRate = foodCons;

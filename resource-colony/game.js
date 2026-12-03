@@ -327,6 +327,14 @@
             this.score = 0;
             this.kills = 0;
             this.elapsedTime = 0;
+            this.missionTimer = levelConfig.durationSeconds || 0;
+            this.tutorialState = {
+                collectedFood: false,
+                depositedFood: false,
+                collectedEnergy: false,
+                depositedEnergy: false
+            };
+            this.awaitingTutorial = levelConfig.mode === 'timed_survival';
             this.cycleTime = 0;
             this.isNight = false;
 
@@ -334,15 +342,32 @@
             this.camera.y = 0;
             this.camera.shake = 0;
 
-            this.state = 'playing';
+            this.state = this.awaitingTutorial ? 'paused' : 'playing';
             this._handleResize();
             this.storage.incrementStats({ gamesPlayed: 1 });
             this.audio.startAmbient();
             this.ui.showGameHUD();
-            this.ui.showToast(`${levelConfig.name} — Protect the Command Hub!`, 'info');
+            this.ui.updateHUD();
+            if (this.awaitingTutorial) {
+                this.ui.toggleModal('modal-tutorial', true);
+            } else {
+                this.ui.showToast(`${levelConfig.name} — Protect the Command Hub!`, 'info');
+            }
+        }
+
+        dismissTutorial() {
+            if (!this.awaitingTutorial) return;
+            this.awaitingTutorial = false;
+            this.ui.toggleModal('modal-tutorial', false);
+            this.state = 'playing';
+            this.ui.showToast('Level 1 Started — Collect Food (West) & Energy (East)!', 'info');
         }
 
         togglePause(forceState) {
+            if (this.awaitingTutorial) {
+                this.dismissTutorial();
+                return;
+            }
             if (this.state !== 'playing' && this.state !== 'paused') return;
             const nextPaused = typeof forceState === 'boolean' ? forceState : this.state === 'playing';
             this.state = nextPaused ? 'paused' : 'playing';
@@ -411,6 +436,9 @@
 
         updateTimers(dt) {
             this.elapsedTime += dt;
+            if (this.currentLevel && this.currentLevel.mode === 'timed_survival') {
+                this.missionTimer = Math.max(0, this.missionTimer - dt);
+            }
             this.cycleTime = (this.cycleTime + dt) % RC.CONFIG.DAY_CYCLE.DURATION;
             const cycleProgress = this.cycleTime / RC.CONFIG.DAY_CYCLE.DURATION;
             const wasNight = this.isNight;
@@ -454,15 +482,28 @@
 
         checkOutcome() {
             if (!this.colony.hub || this.colony.hub.hp <= 0) {
-                this._finishGame(false, 'The Command Hub was destroyed by hostile forces.');
+                this._finishGame(false, 'Colony health reached zero.');
                 return;
             }
             if (this.resourceSystem.main.population.current <= 0) {
-                this._finishGame(false, 'Colony population collapsed from Food & Energy depletion.');
+                this._finishGame(false, 'Colony population reached zero from resource depletion.');
                 return;
             }
             if (this.player.hp <= 0) {
                 this._finishGame(false, 'Your Exo-Suit life support failed.');
+                return;
+            }
+            if (this.currentLevel && this.currentLevel.mode === 'timed_survival') {
+                if (this.missionTimer <= 0) {
+                    const req = this.currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
+                    const { food, energy, population } = this.resourceSystem.main;
+                    if (food.current >= req.food && energy.current >= req.energy && population.current >= req.population) {
+                        this.score += Math.round(food.current * 4 + energy.current * 3 + population.current * 40);
+                        this._finishGame(true, `Foundation secured! Maintained Food (≥${req.food}), Energy (≥${req.energy}), and Population (≥${req.population}).`);
+                    } else {
+                        this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
+                    }
+                }
                 return;
             }
             if (this.hazards.waveState === 'all_cleared') {

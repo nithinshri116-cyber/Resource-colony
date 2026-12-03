@@ -38,6 +38,8 @@
                 'hud-hp-bar', 'hud-hp-text',
                 'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-card', 'hud-hub-bar', 'hud-hub-text', 'hud-hub-warn',
                 'hud-score', 'hud-timer-label', 'hud-timer', 'hud-objective', 'hud-warning-strip', 'hud-warning-text',
+                'modal-tutorial', 'btn-start-tutorial', 'tutorial-tracker',
+                'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
@@ -108,6 +110,7 @@
             // Modals & Screens
             this.els['btn-open-manual'].addEventListener('click', () => this.toggleModal('modal-manual', true));
             this.els['btn-close-manual'].addEventListener('click', () => this.toggleModal('modal-manual', false));
+            this.els['btn-start-tutorial'].addEventListener('click', () => this.game.dismissTutorial());
             this.els['btn-open-settings'].addEventListener('click', () => this.toggleModal('modal-settings', true));
             this.els['btn-close-settings'].addEventListener('click', () => this.toggleModal('modal-settings', false));
 
@@ -308,6 +311,7 @@
             this.els['screen-pause'].classList.add('hidden');
             this.els['screen-gameover'].classList.add('hidden');
             this.els['modal-levels'].classList.add('hidden');
+            this.els['modal-tutorial'].classList.add('hidden');
         }
 
         showGameHUD() {
@@ -315,6 +319,7 @@
             this.els['modal-levels'].classList.add('hidden');
             this.els['modal-manual'].classList.add('hidden');
             this.els['modal-settings'].classList.add('hidden');
+            this.els['modal-tutorial'].classList.add('hidden');
             this.els['hud'].classList.remove('hidden');
             this.els['screen-pause'].classList.add('hidden');
             this.els['screen-gameover'].classList.add('hidden');
@@ -465,8 +470,12 @@
             if (this.els['hud-score']) {
                 this.els['hud-score'].textContent = this.game.score.toLocaleString();
             }
+            const isTimed = currentLevel.mode === 'timed_survival';
             if (this.els['hud-timer'] && this.els['hud-timer-label']) {
-                if (hazards.waveState === 'prep') {
+                if (isTimed) {
+                    this.els['hud-timer-label'].textContent = '⏱ MISSION';
+                    this.els['hud-timer'].textContent = this._formatClock(Math.ceil(this.game.missionTimer));
+                } else if (hazards.waveState === 'prep') {
                     this.els['hud-timer-label'].textContent = '⏱ WAVE IN';
                     this.els['hud-timer'].textContent = this._formatClock(Math.ceil(hazards.waveTimer));
                 } else {
@@ -475,13 +484,21 @@
                 }
             }
             if (this.els['hud-objective']) {
-                this.els['hud-objective'].textContent = currentLevel.id === 'endless'
-                    ? `Objective: Survive Endless Frontier (Wave ${hazards.waveNumber}) & Protect Colony Base`
-                    : `Objective: Survive ${currentLevel.waves} Waves (${hazards.waveNumber}/${currentLevel.waves}) & Protect Colony Base`;
+                if (isTimed) {
+                    const req = currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
+                    this.els['hud-objective'].textContent =
+                        `Objective: Maintain Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} until 00:00`;
+                } else {
+                    this.els['hud-objective'].textContent =
+                        `Objective: Survive ${currentLevel.waves} Waves (${hazards.waveNumber}/${currentLevel.waves}) & Protect Colony Base`;
+                }
             }
 
+            // Guided Tutorial Tracker (Level 1)
+            this._updateTutorialTracker(isTimed);
+
             // Persistent Resource Warning Strip
-            this._updateWarningStrip(resourceSystem, hubPct, player);
+            this._updateWarningStrip(resourceSystem, hubPct, player, currentLevel);
 
             // Day / Night & Wave
             this.els['hud-sector-name'].textContent = `Level ${currentLevel.levelNumber || currentLevel.id}: ${currentLevel.name}`;
@@ -490,7 +507,10 @@
                 ? 'STORM'
                 : (this.game.isNight ? 'NIGHT' : 'DAY');
 
-            if (hazards.waveState === 'prep') {
+            if (isTimed) {
+                this.els['hud-wave-label'].textContent = 'Peaceful · No Hazards';
+                this.els['btn-call-wave'].classList.add('hidden');
+            } else if (hazards.waveState === 'prep') {
                 const waveTotal = hazards.maxWaves === Infinity ? '∞' : hazards.maxWaves;
                 this.els['hud-wave-label'].textContent = `Next Wave ${hazards.waveNumber + 1}/${waveTotal} in ${Math.ceil(hazards.waveTimer)}s`;
                 this.els['btn-call-wave'].classList.remove('hidden');
@@ -538,7 +558,27 @@
             return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
         }
 
-        _updateWarningStrip(resourceSystem, hubPct, player) {
+        _updateTutorialTracker(isTimed) {
+            const tracker = this.els['tutorial-tracker'];
+            if (!tracker) return;
+            tracker.classList.toggle('hidden', !isTimed);
+            if (!isTimed || !this.game.tutorialState) return;
+
+            const t = this.game.tutorialState;
+            const steps = [
+                { el: this.els['tut-step-1'], done: t.collectedFood, text: '1. Collect Food (West Zone · E / Click)' },
+                { el: this.els['tut-step-2'], done: t.depositedFood, text: '2. Deposit Food at Central Base' },
+                { el: this.els['tut-step-3'], done: t.collectedEnergy, text: '3. Collect Energy (East Zone · E / Click)' },
+                { el: this.els['tut-step-4'], done: t.depositedEnergy, text: '4. Deposit Energy & hold until 00:00' }
+            ];
+            for (const s of steps) {
+                if (!s.el) continue;
+                s.el.textContent = `${s.done ? '☑' : '☐'} ${s.text}`;
+                s.el.classList.toggle('done', s.done);
+            }
+        }
+
+        _updateWarningStrip(resourceSystem, hubPct, player, currentLevel) {
             const strip = this.els['hud-warning-strip'];
             const textEl = this.els['hud-warning-text'];
             if (!strip || !textEl) return;
@@ -548,10 +588,10 @@
             let level = '';
 
             if (food.status === 'critical') {
-                msg = 'CRITICAL: FOOD DEPLETED — Population declining! Harvest Biomass or build Oxygen/Bio-Domes.';
+                msg = 'CRITICAL: FOOD DEPLETED — Population declining! Harvest Food (West) or build Oxygen/Bio-Domes.';
                 level = 'critical';
             } else if (energy.status === 'critical') {
-                msg = 'CRITICAL: ENERGY BLACKOUT — Operations slowed! Build Solar Arrays or Crystal Reactors.';
+                msg = 'CRITICAL: ENERGY BLACKOUT — Operations slowed! Harvest Energy (East) or build Solar Arrays.';
                 level = 'critical';
             } else if (hubPct <= 35) {
                 msg = `CRITICAL: COLONY HEALTH LOW (${hubPct}%) — Repair Command Hub immediately!`;
@@ -562,14 +602,20 @@
             } else if (population.status === 'critical') {
                 msg = 'CRITICAL: POPULATION DECLINING — Stabilize Food & Energy supplies!';
                 level = 'critical';
+            } else if (currentLevel && currentLevel.mode === 'timed_survival' && this.game.missionTimer <= 30) {
+                const req = currentLevel.minRequirements || { food: 35, energy: 45, population: 5 };
+                if (food.current < req.food || energy.current < req.energy || population.current < req.population) {
+                    msg = `TIME RUNNING OUT: Reach Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} before 00:00!`;
+                    level = 'low';
+                }
             } else if (food.status === 'low') {
-                msg = 'WARNING: FOOD RESERVE LOW — Harvest Biomass or build Oxygen/Bio-Domes.';
+                msg = 'WARNING: FOOD RESERVE LOW — Collect Food in West Zone & deposit at Base.';
                 level = 'low';
             } else if (energy.status === 'low') {
-                msg = 'WARNING: ENERGY RESERVE LOW — Build Solar Arrays or Crystal Reactors.';
+                msg = 'WARNING: ENERGY RESERVE LOW — Collect Energy in East Zone & deposit at Base.';
                 level = 'low';
             } else if (player.getCargoTotal() >= player.cargoCapacity) {
-                msg = 'ROVER CARGO FULL — Drive to Command Hub Deposit Point to unload.';
+                msg = 'ROVER CARGO FULL — Drive to Central Colony Base Deposit Point to unload.';
                 level = 'low';
             }
 
@@ -659,9 +705,9 @@
         }
 
         showGameOver(victory, reason) {
-            const { hazards, currentLevel, score, kills, elapsedTime, colony } = this.game;
+            const { hazards, currentLevel, score, kills, elapsedTime, colony, resourceSystem } = this.game;
             this.toggleModal('screen-gameover', true);
-            this.els['gameover-title'].textContent = victory ? 'SECTOR SECURED!' : 'COLONY LOST';
+            this.els['gameover-title'].textContent = victory ? 'MISSION COMPLETE!' : 'COLONY LOST';
             this.els['gameover-title'].className = victory ? 'victory-text' : 'defeat-text';
             this.els['gameover-subtitle'].textContent = reason;
 
@@ -671,13 +717,24 @@
                 stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
             }
 
-            this.els['gameover-stats'].innerHTML = `
-                <div class="stat-box"><span>Waves Survived</span><strong>${hazards.waveNumber}</strong></div>
-                <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
-                <div class="stat-box"><span>Hostiles Eliminated</span><strong>${kills}</strong></div>
-                <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
-                ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
-            `;
+            if (currentLevel.mode === 'timed_survival') {
+                const { food, energy, population } = resourceSystem.main;
+                this.els['gameover-stats'].innerHTML = `
+                    <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>
+                    <div class="stat-box"><span>Final Population</span><strong>${population.current} / ${population.max}</strong></div>
+                    <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
+                    <div class="stat-box"><span>Time Survived</span><strong>${Math.floor(elapsedTime)}s</strong></div>
+                    ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
+                `;
+            } else {
+                this.els['gameover-stats'].innerHTML = `
+                    <div class="stat-box"><span>Waves Survived</span><strong>${hazards.waveNumber}</strong></div>
+                    <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
+                    <div class="stat-box"><span>Hostiles Eliminated</span><strong>${kills}</strong></div>
+                    <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
+                    ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
+                `;
+            }
 
             const showNext = victory && Number(currentLevel.id) < 5;
             this.els['btn-next-level'].classList.toggle('hidden', !showNext);
