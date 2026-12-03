@@ -18,7 +18,11 @@
             this.vx = 0;
             this.vy = 0;
             this.radius = cfg.RADIUS;
-            this.angle = 0;
+            this.angle = -Math.PI * 0.5;
+            this.bodyAngle = -Math.PI * 0.5;
+            this.treadPhase = 0;
+            this.tireTracks = [];
+            this.trackTimer = 0;
 
             this.suitLevel = 1;
             this.hp = cfg.MAX_HP;
@@ -111,7 +115,7 @@
             if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
             if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
 
-            // 1. Movement (keyboard + optional mobile touch joystick)
+            // 1. Smooth Movement (WASD + Arrow keys + optional mobile touch joystick)
             let mx = input.touchMoveX || 0;
             let my = input.touchMoveY || 0;
             if (input.keys['KeyW'] || input.keys['ArrowUp']) my -= 1;
@@ -119,39 +123,81 @@
             if (input.keys['KeyA'] || input.keys['ArrowLeft']) mx -= 1;
             if (input.keys['KeyD'] || input.keys['ArrowRight']) mx += 1;
 
+            const prevX = this.x;
+            const prevY = this.y;
+
             if (this.dashTimer > 0) {
                 this.dashTimer -= dt;
                 this.vx = this.dashDirX * cfg.DASH_SPEED;
                 this.vy = this.dashDirY * cfg.DASH_SPEED;
-                if (Math.random() < 0.7) {
-                    game.resources.spawnBurst(this.x, this.y, '#67e8f9', 1, 40, 4);
+                if (Math.random() < 0.75) {
+                    game.resources.spawnBurst(this.x, this.y, '#67e8f9', 1, 45, 3.8);
                 }
             } else if (mx !== 0 || my !== 0) {
                 const len = Math.hypot(mx, my);
+                const nx = mx / len;
+                const ny = my / len;
                 const spd = cfg.SPEED * (1 + (this.suitLevel - 1) * 0.08);
-                this.vx = (mx / len) * spd;
-                this.vy = (my / len) * spd;
+                const accelBlend = 1 - Math.exp(-16 * dt);
+                this.vx = Physics.lerp(this.vx, nx * spd, accelBlend);
+                this.vy = Physics.lerp(this.vy, ny * spd, accelBlend);
+
+                // Smoothly rotate rover chassis toward travel direction (shortest angular path)
+                const targetBodyAngle = Math.atan2(ny, nx);
+                const diff = Math.atan2(Math.sin(targetBodyAngle - this.bodyAngle), Math.cos(targetBodyAngle - this.bodyAngle));
+                this.bodyAngle += diff * Math.min(1, dt * 14);
             } else {
-                this.vx *= Math.pow(0.001, dt);
-                this.vy *= Math.pow(0.001, dt);
+                const decelFactor = Math.exp(-14 * dt);
+                this.vx *= decelFactor;
+                this.vy *= decelFactor;
+                if (Math.hypot(this.vx, this.vy) < 4) {
+                    this.vx = 0;
+                    this.vy = 0;
+                }
             }
 
             this.x += this.vx * dt;
             this.y += this.vy * dt;
 
-            // Aim towards mouse world coords
-            this.angle = Physics.angle(this.x, this.y, input.mouseWorldX, input.mouseWorldY);
+            // Smooth turret/tool aim towards cursor world coords
+            const aimAngle = Physics.angle(this.x, this.y, input.mouseWorldX, input.mouseWorldY);
+            const aimDiff = Math.atan2(Math.sin(aimAngle - this.angle), Math.cos(aimAngle - this.angle));
+            this.angle += aimDiff * Math.min(1, dt * 24);
 
-            // Resolve collisions against world bounds, obstacles, buildings, and resource nodes
-            Physics.clampToWorld(this, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT);
-            for (const obs of game.obstacles) {
-                Physics.resolveCircleCircle(this, obs, true);
+            // Multi-pass solid collision resolution against obstacles, buildings, and resource nodes,
+            // followed by strict playable-map clamping so the rover never leaves the arena.
+            for (let pass = 0; pass < 2; pass++) {
+                for (const obs of game.obstacles) {
+                    Physics.resolveCircleCircle(this, obs, true);
+                }
+                for (const b of game.colony.buildings) {
+                    Physics.resolveCircleCircle(this, b, true);
+                }
+                for (const node of game.resources.nodes) {
+                    Physics.resolveCircleCircle(this, node, true);
+                }
+                Physics.clampToWorld(this, CONFIG.WORLD.WIDTH, CONFIG.WORLD.HEIGHT, 10);
             }
-            for (const b of game.colony.buildings) {
-                Physics.resolveCircleCircle(this, b, true);
+
+            // Advance sprite tread animation & spawn subtle tire wake tracks from actual distance moved
+            const movedDist = Math.hypot(this.x - prevX, this.y - prevY);
+            if (movedDist > 0.2) {
+                this.treadPhase += movedDist * 0.22;
+                this.trackTimer += movedDist;
+                if (this.trackTimer >= 14) {
+                    this.trackTimer = 0;
+                    const perpX = -Math.sin(this.bodyAngle) * 10;
+                    const perpY = Math.cos(this.bodyAngle) * 10;
+                    this.tireTracks.push(
+                        { x: this.x + perpX, y: this.y + perpY, life: 0.75, maxLife: 0.75 },
+                        { x: this.x - perpX, y: this.y - perpY, life: 0.75, maxLife: 0.75 }
+                    );
+                    if (this.tireTracks.length > 36) this.tireTracks.splice(0, this.tireTracks.length - 36);
+                }
             }
-            for (const node of game.resources.nodes) {
-                Physics.resolveCircleCircle(this, node, true);
+            for (let i = this.tireTracks.length - 1; i >= 0; i--) {
+                this.tireTracks[i].life -= dt;
+                if (this.tireTracks[i].life <= 0) this.tireTracks.splice(i, 1);
             }
 
             // 2. Oxygen & Life Support
@@ -305,6 +351,19 @@
         }
 
         render(ctx, sprites, time) {
+            // 0. Fading Rover Tire Tracks on ground
+            if (this.tireTracks.length > 0) {
+                ctx.save();
+                for (const tr of this.tireTracks) {
+                    ctx.globalAlpha = Math.max(0, (tr.life / tr.maxLife) * 0.35);
+                    ctx.fillStyle = '#38bdf8';
+                    ctx.beginPath();
+                    ctx.arc(tr.x, tr.y, 2.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
             // Active mining/repair beam
             if (this.activeBeam) {
                 ctx.save();
@@ -337,22 +396,128 @@
             }
             ctx.restore();
 
-            // Player Rover / Pioneer body
+            // Distinct Player Beacon Aura (visually separates Pioneer Rover from buildings & resources)
+            const speed = Math.hypot(this.vx, this.vy);
+            const isMoving = speed > 14;
             ctx.save();
             ctx.translate(this.x, this.y);
-            ctx.rotate(this.angle + Math.PI * 0.5);
 
-            if (sprites.player && sprites.player.complete) {
-                ctx.drawImage(sprites.player, -22, -22, 44, 44);
-            } else {
+            const auraGrad = ctx.createRadialGradient(0, 0, 6, 0, 0, this.radius + 16);
+            auraGrad.addColorStop(0, 'rgba(34, 211, 238, 0.28)');
+            auraGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+            ctx.fillStyle = auraGrad;
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius + 16, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.strokeStyle = 'rgba(253, 224, 71, 0.72)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([6, 5]);
+            ctx.beginPath();
+            ctx.arc(0, 0, this.radius + 6, time * 1.4, time * 1.4 + Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.restore();
+
+            // Animated Rover Chassis (rotates along movement direction)
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.bodyAngle + Math.PI * 0.5);
+
+            // Subtle suspension bob when driving
+            const bob = isMoving ? Math.sin(this.treadPhase * 1.8) * 0.9 : 0;
+            ctx.translate(0, bob);
+
+            // Animated rolling tread cleats (4 wheels)
+            const treadStep = ((this.treadPhase % 6) + 6) % 6;
+            const wheelBoxes = [
+                { x: -16, y: -13 }, { x: 10, y: -13 },
+                { x: -16, y: 4 }, { x: 10, y: 4 }
+            ];
+            for (const wb of wheelBoxes) {
                 ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 1.2;
+                ctx.fillRect(wb.x, wb.y, 6, 9);
+                ctx.strokeRect(wb.x, wb.y, 6, 9);
+
+                // Animated tread cleat lines cycling across wheel
                 ctx.strokeStyle = '#38bdf8';
+                ctx.beginPath();
+                const cleatY1 = wb.y + 1 + (treadStep % 4);
+                const cleatY2 = wb.y + 5 + (treadStep % 4);
+                ctx.moveTo(wb.x + 1, cleatY1);
+                ctx.lineTo(wb.x + 5, cleatY1);
+                if (cleatY2 < wb.y + 8.5) {
+                    ctx.moveTo(wb.x + 1, cleatY2);
+                    ctx.lineTo(wb.x + 5, cleatY2);
+                }
+                ctx.stroke();
+            }
+
+            // Dual rear thruster exhaust plumes when driving or dashing
+            if (isMoving || this.dashTimer > 0) {
+                const flameLen = this.dashTimer > 0 ? 15 + Math.random() * 6 : 6 + Math.min(6, speed * 0.03) + Math.random() * 3;
+                ctx.fillStyle = this.dashTimer > 0 ? '#fde047' : '#22d3ee';
+                ctx.beginPath();
+                ctx.moveTo(-7, 16);
+                ctx.lineTo(-4, 16 + flameLen);
+                ctx.lineTo(-1, 16);
+                ctx.moveTo(1, 16);
+                ctx.lineTo(4, 16 + flameLen);
+                ctx.lineTo(7, 16);
+                ctx.fill();
+            }
+
+            // Draw main Pioneer Rover sprite
+            if (sprites.player && sprites.player.complete) {
+                ctx.drawImage(sprites.player, -19, -19, 38, 38);
+            } else {
+                ctx.fillStyle = '#083344';
+                ctx.strokeStyle = '#22d3ee';
                 ctx.lineWidth = 2.5;
                 ctx.beginPath();
                 ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
                 ctx.fill();
                 ctx.stroke();
             }
+            ctx.restore();
+
+            // Aimed Turret / Mining Scanner Head + Directional Aim Chevron (rotates independently toward cursor)
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+
+            // Turret barrel / emitter arm
+            ctx.fillStyle = '#fde047';
+            ctx.strokeStyle = '#0f172a';
+            ctx.lineWidth = 1.2;
+            ctx.fillRect(4, -2.5, 13, 5);
+            ctx.strokeRect(4, -2.5, 13, 5);
+
+            // Rotating sensor cap
+            ctx.fillStyle = '#0f172a';
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, 6.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+
+            // Pulsing commander core dot
+            ctx.fillStyle = Math.sin(time * 6) > 0 ? '#fde047' : '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Small aim pointer chevron outside ring
+            ctx.fillStyle = '#fde047';
+            ctx.beginPath();
+            ctx.moveTo(this.radius + 11, 0);
+            ctx.lineTo(this.radius + 6, -3.5);
+            ctx.lineTo(this.radius + 6, 3.5);
+            ctx.closePath();
+            ctx.fill();
 
             if (this.hitFlash > 0) {
                 ctx.fillStyle = 'rgba(244, 63, 94, 0.55)';
@@ -369,7 +534,7 @@
                 ctx.strokeStyle = `rgba(239, 68, 68, ${0.4 + Math.sin(time * 10) * 0.3})`;
                 ctx.lineWidth = 2;
                 ctx.beginPath();
-                ctx.arc(this.x, this.y, this.radius + 9, 0, Math.PI * 2);
+                ctx.arc(this.x, this.y, this.radius + 10, 0, Math.PI * 2);
                 ctx.stroke();
                 ctx.restore();
             }

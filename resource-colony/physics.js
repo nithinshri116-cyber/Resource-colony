@@ -89,8 +89,8 @@
             return true;
         },
 
-        clampToWorld(entity, worldWidth, worldHeight) {
-            const pad = entity.radius + 8;
+        clampToWorld(entity, worldWidth, worldHeight, margin = 10) {
+            const pad = entity.radius + margin;
             entity.x = this.clamp(entity.x, pad, worldWidth - pad);
             entity.y = this.clamp(entity.y, pad, worldHeight - pad);
         },

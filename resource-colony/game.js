@@ -168,6 +168,16 @@
                 this.input.keys[e.code] = false;
             });
 
+            window.addEventListener('blur', () => {
+                this.input.keys = {};
+                this.input.mouseDown = false;
+                this.input.rightMouseDown = false;
+                this.input.touchMoveX = 0;
+                this.input.touchMoveY = 0;
+                this.input.touchMine = false;
+                this.input.touchFire = false;
+            });
+
             window.addEventListener('mousemove', (e) => {
                 const nx = (e.clientX / Math.max(1, window.innerWidth)) - 0.5;
                 const ny = (e.clientY / Math.max(1, window.innerHeight)) - 0.5;
