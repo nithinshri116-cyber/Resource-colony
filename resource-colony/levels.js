@@ -148,22 +148,34 @@
             name: 'Expansion Mission',
             difficulty: 'Hard',
             difficultyTier: 'hard',
-            subtitle: 'Scale population amid seismic vents & Brutes',
-            description: 'Scale colony population and fortify outer lanes against Siege Brutes and corrosive seismic vents.',
-            waves: 5,
-            firstWaveDelay: 25,
+            mode: 'expansion_outpost',
+            noWaves: true,
+            o2DrainScale: 0.75,
+            outpostCost: { ore: 40, crystal: 20 },
+            mainMin: { food: 35, energy: 40, population: 5 },
+            outpostMin: { food: 35, energy: 40, population: 3 },
+            stabilityHoldSeconds: 20,
+            criticalShortageLimit: 18,
+            subtitle: 'Establish Secondary Outpost & run inter-zone transport',
+            description: 'Connect Main Base (West) and Secondary Outpost (East), manage separate storage capacities, prioritize inter-zone shuttles, and stabilize both territories.',
+            waves: 0,
+            firstWaveDelay: 999,
             hasStorms: true,
             hasMeteors: false,
-            hasVents: true,
-            startingResources: { ore: 135, crystal: 55, biomass: 35 },
+            hasVents: false,
+            startingResources: { ore: 95, crystal: 35, biomass: 25 },
             colonyConfig: {
-                initialPop: 7,
-                initialFood: 55,
-                initialEnergy: 75,
-                foodThreshold: 22,
-                energyThreshold: 22,
-                popGrowthRate: 0.09,
-                popDecayRate: 0.22
+                initialPop: 6,
+                initialFood: 54,
+                initialEnergy: 64,
+                foodThreshold: 25,
+                energyThreshold: 30,
+                popGrowthRate: 0.05,
+                popDecayRate: 0.18,
+                foodConsScale: 1.2,
+                energyConsScale: 1.2,
+                hubFoodProdScale: 0.52,
+                hubEnergyProdScale: 0.14
             },
             terrainTheme: {
                 groundA: '#1e1316',
@@ -172,8 +184,8 @@
                 rockStroke: '#9f1239',
                 crater: 'rgba(24, 12, 16, 0.52)'
             },
-            nodeCounts: { ore: 16, crystal: 12, biomass: 11 },
-            obstacleCount: 18
+            nodeCounts: { ore: 6, crystal: 6, biomass: 6 },
+            obstacleCount: 8
         },
         {
             id: 5,
@@ -422,6 +434,141 @@
                 return { hubX, hubY, obstacles, craters, fissures, zones };
             }
 
+            // Level 4: Two connected colony zones (West Main Base + East Secondary Outpost) & Transport Paths
+            if (levelConfig.mode === 'expansion_outpost') {
+                const leftHubX = 255;
+                const leftHubY = 360;
+                const outpostX = WIDTH - 255;
+                const outpostY = 360;
+
+                const zones = {
+                    base: {
+                        label: 'MAIN COLONY BASE (WEST)',
+                        x: leftHubX,
+                        y: leftHubY,
+                        rx: 152,
+                        ry: 132
+                    },
+                    outpost: {
+                        label: 'SECONDARY OUTPOST (EAST)',
+                        x: outpostX,
+                        y: outpostY,
+                        rx: 152,
+                        ry: 132
+                    },
+                    resources: [
+                        {
+                            id: 'west_bio_nw',
+                            label: 'WEST BIO-FIELD',
+                            type: 'biomass',
+                            x: 150,
+                            y: 175,
+                            rx: 92,
+                            ry: 72,
+                            fill: 'rgba(6, 95, 70, 0.24)',
+                            stroke: 'rgba(16, 185, 129, 0.55)'
+                        },
+                        {
+                            id: 'west_ore_sw',
+                            label: 'WEST ORE VEIN',
+                            type: 'ore',
+                            x: 150,
+                            y: 545,
+                            rx: 92,
+                            ry: 72,
+                            fill: 'rgba(180, 83, 9, 0.22)',
+                            stroke: 'rgba(245, 158, 11, 0.55)'
+                        },
+                        {
+                            id: 'west_cry_mid',
+                            label: 'CRYSTAL POCKET',
+                            type: 'crystal',
+                            x: 425,
+                            y: 155,
+                            rx: 78,
+                            ry: 58,
+                            fill: 'rgba(14, 116, 144, 0.22)',
+                            stroke: 'rgba(56, 189, 248, 0.52)'
+                        },
+                        {
+                            id: 'east_cry_ne',
+                            label: 'EAST CRYSTAL FIELD',
+                            type: 'crystal',
+                            x: WIDTH - 150,
+                            y: 175,
+                            rx: 92,
+                            ry: 72,
+                            fill: 'rgba(14, 116, 144, 0.24)',
+                            stroke: 'rgba(56, 189, 248, 0.58)'
+                        },
+                        {
+                            id: 'east_bio_se',
+                            label: 'EAST HYDRO-BASIN',
+                            type: 'biomass',
+                            x: WIDTH - 150,
+                            y: 545,
+                            rx: 92,
+                            ry: 72,
+                            fill: 'rgba(6, 95, 70, 0.24)',
+                            stroke: 'rgba(16, 185, 129, 0.55)'
+                        },
+                        {
+                            id: 'east_ore_mid',
+                            label: 'EAST ORE RIDGE',
+                            type: 'ore',
+                            x: WIDTH - 425,
+                            y: 565,
+                            rx: 78,
+                            ry: 58,
+                            fill: 'rgba(180, 83, 9, 0.22)',
+                            stroke: 'rgba(245, 158, 11, 0.52)'
+                        }
+                    ]
+                };
+
+                const transportPaths = [
+                    {
+                        id: 'north_corridor',
+                        label: 'NORTH TRANSPORT ROUTE',
+                        points: [
+                            { x: leftHubX + 55, y: leftHubY - 58 },
+                            { x: 470, y: 215 },
+                            { x: 810, y: 215 },
+                            { x: outpostX - 55, y: outpostY - 58 }
+                        ]
+                    },
+                    {
+                        id: 'south_corridor',
+                        label: 'SOUTH TRANSPORT ROUTE',
+                        points: [
+                            { x: leftHubX + 55, y: leftHubY + 58 },
+                            { x: 470, y: 505 },
+                            { x: 810, y: 505 },
+                            { x: outpostX - 55, y: outpostY + 58 }
+                        ]
+                    }
+                ];
+
+                const craters = [
+                    { x: 525, y: 140, radius: 24 },
+                    { x: 755, y: 580, radius: 24 },
+                    { x: 350, y: 565, radius: 26 },
+                    { x: WIDTH - 350, y: 155, radius: 26 }
+                ];
+
+                // Central ridge obstacles forming clear North & South transport corridors between zones
+                const obstacles = [
+                    this._makeRockObstacle(640, 125, 26),
+                    this._makeRockObstacle(640, 295, 28),
+                    this._makeRockObstacle(640, 425, 28),
+                    this._makeRockObstacle(640, 595, 26),
+                    this._makeRockObstacle(470, 360, 26),
+                    this._makeRockObstacle(810, 360, 26)
+                ];
+
+                return { hubX: leftHubX, hubY: leftHubY, outpostX, outpostY, obstacles, craters, transportPaths, zones };
+            }
+
             // Clearly separated single-screen landscape zones for Levels 2-5
             const zones = {
                 base: {
@@ -612,6 +759,28 @@
                 // Quick starter deposits right outside the base compound rim for pre-storm prep
                 resourceMgr.spawnNode('crystal', hubX + 205, hubY - 18, 115);
                 resourceMgr.spawnNode('ore', hubX - 205, hubY + 18, 120);
+                return;
+            }
+
+            if (levelConfig.mode === 'expansion_outpost') {
+                const bioW = zones.resources.find((z) => z.id === 'west_bio_nw');
+                const oreW = zones.resources.find((z) => z.id === 'west_ore_sw');
+                const cryW = zones.resources.find((z) => z.id === 'west_cry_mid');
+                const cryE = zones.resources.find((z) => z.id === 'east_cry_ne');
+                const bioE = zones.resources.find((z) => z.id === 'east_bio_se');
+                const oreE = zones.resources.find((z) => z.id === 'east_ore_mid');
+
+                resourceMgr.spawnNode('biomass', bioW.x - 32, bioW.y - 18, 135);
+                resourceMgr.spawnNode('biomass', bioW.x + 34, bioW.y + 18, 135);
+                resourceMgr.spawnNode('ore', oreW.x - 32, oreW.y - 16, 140);
+                resourceMgr.spawnNode('ore', oreW.x + 34, oreW.y + 18, 140);
+                resourceMgr.spawnNode('crystal', cryW.x, cryW.y, 115);
+
+                resourceMgr.spawnNode('crystal', cryE.x - 32, cryE.y - 18, 140);
+                resourceMgr.spawnNode('crystal', cryE.x + 34, cryE.y + 18, 140);
+                resourceMgr.spawnNode('biomass', bioE.x - 32, bioE.y - 18, 130);
+                resourceMgr.spawnNode('biomass', bioE.x + 34, bioE.y + 18, 130);
+                resourceMgr.spawnNode('ore', oreE.x, oreE.y, 125);
                 return;
             }
 

@@ -33,7 +33,10 @@
             this.obstacles = [];
             this.craters = [];
             this.fissures = [];
+            this.transportPaths = [];
             this.zones = null;
+            this.criticalShortageTimer = 0;
+            this.expansionHoldTimer = 0;
 
             this.camera = { x: 0, y: 0, shake: 0 };
             this.viewMetrics = { cssW: 1280, cssH: 720, dpr: 1, scaleX: 1, scaleY: 1 };
@@ -155,6 +158,19 @@
 
                 if (e.code === 'KeyU') {
                     this.player.upgradeSuit(this.colony, this);
+                }
+
+                if (e.code === 'KeyT' && this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                    const order = ['food', 'energy', 'auto'];
+                    const next = order[(order.indexOf(this.colony.transport.priority) + 1) % order.length];
+                    this.colony.setTransportPriority(next);
+                    const lbl = next === 'food' ? 'Food First' : next === 'energy' ? 'Energy First' : 'Auto Balance';
+                    this.ui.showToast(`Transport Priority: ${lbl}`, 'info');
+                    this.ui.updateHUD();
+                }
+
+                if (e.code === 'KeyG' && this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                    this.colony.dispatchTransportShuttle(this, true);
                 }
 
                 // Hotkeys 1-8 for building selection
@@ -314,6 +330,7 @@
             this.obstacles = world.obstacles;
             this.craters = world.craters;
             this.fissures = world.fissures || [];
+            this.transportPaths = world.transportPaths || [];
             this.zones = world.zones;
 
             this.resources.reset();
@@ -321,6 +338,9 @@
 
             this.colony.reset(levelConfig.startingResources, levelConfig.colonyConfig);
             this.colony.initHub(world.hubX, world.hubY);
+            if (world.outpostX && world.outpostY) {
+                this.colony.initOutpost(world.outpostX, world.outpostY);
+            }
 
             this.player.reset(world.hubX, world.hubY + 86);
             this.hazards.reset(levelConfig);
@@ -331,6 +351,8 @@
             this.elapsedTime = 0;
             this.missionTimer = levelConfig.durationSeconds || 0;
             this.deliveryProgress = { food: 0, energy: 0 };
+            this.criticalShortageTimer = 0;
+            this.expansionHoldTimer = 0;
             this.tutorialState = {
                 collectedFood: false,
                 depositedFood: false,
@@ -442,6 +464,28 @@
             if (this.currentLevel && (this.currentLevel.mode === 'timed_survival' || this.currentLevel.mode === 'weather_survival')) {
                 this.missionTimer = Math.max(0, this.missionTimer - dt);
             }
+            if (this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                const { food, energy, population } = this.resourceSystem.main;
+                const out = this.colony.outpost;
+                const mainCrit = food.current <= 0.1 || energy.current <= 0.1;
+                const outCrit = !!(out && out.established && (out.food <= 0.1 || out.energy <= 0.1));
+                if (mainCrit || outCrit) {
+                    this.criticalShortageTimer += dt;
+                } else {
+                    this.criticalShortageTimer = Math.max(0, this.criticalShortageTimer - dt * 1.5);
+                }
+
+                const mReq = this.currentLevel.mainMin || { food: 35, energy: 40, population: 5 };
+                const oReq = this.currentLevel.outpostMin || { food: 35, energy: 40, population: 3 };
+                const bothOk = !!(out && out.established && out.activated &&
+                    food.current >= mReq.food && energy.current >= mReq.energy && population.current >= mReq.population &&
+                    out.food >= oReq.food && out.energy >= oReq.energy && out.pop >= oReq.population);
+                if (bothOk) {
+                    this.expansionHoldTimer += dt;
+                } else {
+                    this.expansionHoldTimer = Math.max(0, this.expansionHoldTimer - dt * 0.6);
+                }
+            }
             this.cycleTime = (this.cycleTime + dt) % RC.CONFIG.DAY_CYCLE.DURATION;
             const cycleProgress = this.cycleTime / RC.CONFIG.DAY_CYCLE.DURATION;
             const wasNight = this.isNight;
@@ -511,6 +555,29 @@
                     } else {
                         this._finishGame(false, `Time expired before meeting minimums (Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}).`);
                     }
+                }
+                return;
+            }
+            if (this.colony.outpost && this.colony.outpost.established && this.colony.outpost.hp <= 0) {
+                this._finishGame(false, 'Secondary Outpost structural integrity reached zero.');
+                return;
+            }
+            if (this.colony.outpost && this.colony.outpost.established && this.colony.outpost.pop <= 0) {
+                this._finishGame(false, 'Secondary Outpost population reached zero from resource depletion.');
+                return;
+            }
+            if (this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                const limit = this.currentLevel.criticalShortageLimit || 18;
+                if (this.criticalShortageTimer >= limit) {
+                    this._finishGame(false, 'Critical resource shortage collapsed colony operations!');
+                    return;
+                }
+                const holdReq = this.currentLevel.stabilityHoldSeconds || 20;
+                if (this.colony.outpost && this.colony.outpost.established && this.expansionHoldTimer >= holdReq) {
+                    const { food, energy, population } = this.resourceSystem.main;
+                    const out = this.colony.outpost;
+                    this.score += Math.round((food.current + out.food) * 3 + (energy.current + out.energy) * 2.5 + (population.current + out.pop) * 40);
+                    this._finishGame(true, 'Secondary Outpost activated and both colony territories stabilized!');
                 }
                 return;
             }
@@ -726,6 +793,66 @@
                     ctx.arc(Math.cos(a) * b.rx * 0.86, Math.sin(a) * b.ry * 0.86, 3.2, 0, Math.PI * 2);
                     ctx.fill();
                 }
+                ctx.restore();
+            }
+
+            // 3b. Inter-Zone Transport Corridors & Secondary Outpost Compound (Level 4)
+            if (this.transportPaths && this.transportPaths.length > 0) {
+                ctx.save();
+                for (const tp of this.transportPaths) {
+                    if (!tp.points || tp.points.length < 2) continue;
+                    // Corridor track bed
+                    ctx.strokeStyle = 'rgba(249, 115, 22, 0.14)';
+                    ctx.lineWidth = 24;
+                    ctx.lineCap = 'round';
+                    ctx.lineJoin = 'round';
+                    ctx.beginPath();
+                    tp.points.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                    ctx.stroke();
+
+                    // Center guide dashed line
+                    ctx.strokeStyle = 'rgba(251, 191, 36, 0.42)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([12, 10]);
+                    ctx.lineDashOffset = -time * 28;
+                    ctx.beginPath();
+                    tp.points.forEach((pt, i) => (i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y)));
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    const mid = tp.points[1];
+                    ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+                    ctx.fillText(tp.label, (tp.points[1].x + tp.points[2].x) * 0.5, mid.y - 14);
+                }
+                ctx.restore();
+            }
+
+            if (this.zones && this.zones.outpost) {
+                const ob = this.zones.outpost;
+                ctx.save();
+                ctx.translate(ob.x, ob.y);
+                ctx.fillStyle = 'rgba(6, 78, 59, 0.34)';
+                ctx.strokeStyle = this.colony.outpost && this.colony.outpost.established
+                    ? 'rgba(52, 211, 153, 0.6)'
+                    : 'rgba(251, 191, 36, 0.52)';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) {
+                    const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
+                    const px = Math.cos(a) * ob.rx;
+                    const py = Math.sin(a) * ob.ry;
+                    if (i === 0) ctx.moveTo(px, py);
+                    else ctx.lineTo(px, py);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+                ctx.font = '700 11px "Segoe UI", system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = this.colony.outpost && this.colony.outpost.established ? '#6ee7b7' : '#fde047';
+                ctx.fillText(ob.label, 0, -ob.ry + 22);
                 ctx.restore();
             }
 

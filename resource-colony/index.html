@@ -126,7 +126,8 @@
                         <button id="btn-call-wave" class="btn-mini accent" title="Start next wave early for bonus Ore">Call Wave +Ore</button>
                     </div>
                 </div>
-                <button id="btn-mute" class="icon-btn" title="Toggle Audio">🔊</button>
+                <button id="btn-env-mute" class="icon-btn" title="Mute Environmental Sound Effects">🌪</button>
+                <button id="btn-mute" class="icon-btn" title="Toggle All Audio">🔊</button>
                 <button id="btn-pause" class="icon-btn" title="Pause (Esc)">⏸</button>
             </div>
         </header>
@@ -174,13 +175,52 @@
                 <span class="tut-header">ENVIRONMENTAL MONITOR</span>
                 <span id="weather-state-badge" class="weather-badge clear">CLEAR</span>
             </div>
-            <div id="weather-next-text" class="weather-next">Sandstorm in 24s</div>
+            <div id="weather-next-text" class="weather-next">Sandstorm in 26s</div>
             <div class="weather-mods">
                 <span id="weather-solar-val">☀ Solar 100%</span>
                 <span id="weather-food-val">🌾 Crop 100%</span>
                 <span id="weather-vis-val">👁 Vis 100%</span>
             </div>
             <div id="weather-events-text" class="dual-stability warn">Events: 0/3 · Hold F≥45, E≥50, P≥6</div>
+        </aside>
+
+        <!-- Level 4 Expansion Outpost & Inter-Zone Transport HUD -->
+        <aside id="expansion-tracker" class="tutorial-tracker expansion-tracker hidden">
+            <div class="weather-head-row">
+                <span class="tut-header">TERRITORY &amp; TRANSPORT</span>
+                <span id="exp-outpost-badge" class="weather-badge warning">UNBUILT</span>
+            </div>
+            <div class="exp-zones-grid">
+                <div class="exp-zone-box">
+                    <div class="exp-zone-title">🏛 MAIN BASE (WEST)</div>
+                    <div id="exp-main-stats" class="exp-zone-stats">F 0/0 · E 0/0 · P 0</div>
+                </div>
+                <div class="exp-zone-box">
+                    <div class="exp-zone-title">🛰 OUTPOST (EAST)</div>
+                    <div id="exp-outpost-stats" class="exp-zone-stats">Need ◆40 ❖20 at Pad</div>
+                </div>
+            </div>
+            <div class="exp-controls">
+                <span class="exp-ctrl-label">Transport First (T):</span>
+                <div class="exp-btn-row">
+                    <button id="btn-prio-food" class="exp-btn">🌾 Food</button>
+                    <button id="btn-prio-energy" class="exp-btn">⚡ Energy</button>
+                    <button id="btn-prio-auto" class="exp-btn active">⚖ Auto</button>
+                </div>
+            </div>
+            <div class="exp-controls">
+                <span class="exp-ctrl-label">Route:</span>
+                <div class="exp-btn-row">
+                    <button id="btn-dir-to-outpost" class="exp-btn">Main→Out</button>
+                    <button id="btn-dir-to-main" class="exp-btn">Out→Main</button>
+                    <button id="btn-dir-auto" class="exp-btn active">⇄ Smart</button>
+                </div>
+            </div>
+            <div class="exp-shuttle-row">
+                <span id="exp-shuttle-status" class="exp-shuttle-txt">Shuttle Idle</span>
+                <button id="btn-dispatch-shuttle" class="btn-mini accent" title="Dispatch Inter-Zone Transport Shuttle (G)">Send (G)</button>
+            </div>
+            <div id="exp-win-status" class="dual-stability warn">Establish Outpost (◆40 ❖20) &amp; stabilize both zones</div>
         </aside>
 
         <!-- Toast Alert Banner -->
@@ -454,6 +494,10 @@
                 <label class="setting-row">
                     <span>Ambient Synth Audio</span>
                     <input id="setting-music" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                    <span>Environmental Weather SFX</span>
+                    <input id="setting-env-audio" type="checkbox" />
                 </label>
                 <label class="setting-row">
                     <span>Screen Shake</span>

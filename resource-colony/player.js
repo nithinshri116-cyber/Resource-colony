@@ -329,11 +329,21 @@
                 }
             }
 
-            // 2. Colony Base Resource Deposit Point Interaction
+            // 2. Colony Base & Secondary Outpost Deposit Point Interaction
             if (game.colony.hub && this.getCargoTotal() > 0) {
                 const dHub = Physics.dist(this.x, this.y, game.colony.hub.x, game.colony.hub.y);
                 if (dHub <= game.colony.depositRadius) {
-                    game.colony.depositFromPlayer(this, game);
+                    game.colony.depositFromPlayer(this, game, 'hub');
+                }
+            }
+            if (game.colony.outpost) {
+                const dOut = Physics.dist(this.x, this.y, game.colony.outpost.x, game.colony.outpost.y);
+                if (dOut <= game.colony.depositRadius) {
+                    if (!game.colony.outpost.established) {
+                        game.colony.establishOutpost(game);
+                    } else if (this.getCargoTotal() > 0) {
+                        game.colony.depositFromPlayer(this, game, 'outpost');
+                    }
                 }
             }
 

@@ -114,6 +114,26 @@
                 buildable: false,
                 description: 'Colony heart. Houses 12 colonists, stores 120 Food & 150 Energy, and sustains baseline life support.'
             },
+            outpost: {
+                id: 'outpost',
+                name: 'Secondary Outpost',
+                hotkey: null,
+                size: 62,
+                radius: 31,
+                maxHp: 650,
+                cost: { ore: 40, crystal: 20, biomass: 0 },
+                powerDelta: 0,
+                o2Delta: 14,
+                o2Radius: 165,
+                lightRadius: 225,
+                foodProd: 0,
+                foodCap: 0,
+                energyProd: 0,
+                energyCap: 0,
+                popCap: 0,
+                buildable: false,
+                description: 'Eastern expansion hub. Upgrades expand Outpost Food/Energy storage & colonist capacity.'
+            },
             solar: {
                 id: 'solar',
                 name: 'Solar Array',

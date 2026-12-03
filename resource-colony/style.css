@@ -1104,6 +1104,7 @@ button {
     border-radius: 5px;
 }
 .weather-badge.clear { background: rgba(16, 185, 129, 0.22); color: #6ee7b7; }
+.weather-badge.recovery { background: rgba(45, 212, 191, 0.25); color: #5eead4; }
 .weather-badge.warning { background: rgba(250, 204, 21, 0.24); color: #fef08a; }
 .weather-badge.sandstorm { background: rgba(245, 158, 11, 0.28); color: #fcd34d; }
 .weather-badge.extreme { background: rgba(244, 63, 94, 0.32); color: #fecdd3; }
@@ -1122,6 +1123,80 @@ button {
     background: rgba(2, 6, 23, 0.45);
     padding: 4px 7px;
     border-radius: 6px;
+}
+
+.expansion-tracker {
+    min-width: 288px;
+    max-width: 315px;
+    border-color: rgba(249, 115, 22, 0.48);
+    pointer-events: auto;
+}
+.exp-zones-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+    margin-bottom: 6px;
+}
+.exp-zone-box {
+    background: rgba(2, 6, 23, 0.52);
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    border-radius: 6px;
+    padding: 4px 6px;
+}
+.exp-zone-title {
+    font-size: 0.6rem;
+    font-weight: 800;
+    color: #93c5fd;
+    letter-spacing: 0.04em;
+}
+.exp-zone-stats {
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: #f8fafc;
+    margin-top: 2px;
+}
+.exp-controls {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-bottom: 4px;
+}
+.exp-ctrl-label {
+    font-size: 0.64rem;
+    color: #cbd5e1;
+    white-space: nowrap;
+}
+.exp-btn-row {
+    display: flex;
+    gap: 3px;
+}
+.exp-btn {
+    background: rgba(30, 41, 59, 0.85);
+    color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 5px;
+    font-size: 0.62rem;
+    font-weight: 700;
+    padding: 2px 6px;
+    cursor: pointer;
+}
+.exp-btn.active {
+    background: rgba(14, 165, 233, 0.35);
+    border-color: #38bdf8;
+    color: #f0f9ff;
+}
+.exp-shuttle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    margin-top: 4px;
+}
+.exp-shuttle-txt {
+    font-size: 0.66rem;
+    color: #fde68a;
+    font-weight: 600;
 }
 
 .level-sub {

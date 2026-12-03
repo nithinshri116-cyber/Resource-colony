@@ -453,8 +453,10 @@
             let energyProd = 0;
             let buildingEnergyCons = 0;
             let popMax = 0;
+            const isDualTerritory = !!(game && game.currentLevel && game.currentLevel.mode === 'expansion_outpost');
 
             for (const b of buildings) {
+                if (isDualTerritory && b.x > 640) continue; // East territory buildings supply Secondary Outpost
                 const def = BUILDINGS[b.type];
                 if (!def) continue;
                 const lvScale = 1 + (b.level - 1) * 0.35;

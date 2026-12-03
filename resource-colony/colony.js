@@ -30,6 +30,15 @@
             this.isBrownout = false;
             this.o2Capacity = 0;
             this.hub = null;
+            this.outpost = null;
+            this.transport = {
+                priority: 'auto',
+                direction: 'auto',
+                autoTimer: 7.0,
+                manualCooldown: 0,
+                lastNoticeTime: -10,
+                shuttle: null
+            };
         }
 
         initHub(x, y) {
@@ -37,6 +46,68 @@
             this.buildings.push(hub);
             this.hub = hub;
             return hub;
+        }
+
+        initOutpost(x, y) {
+            const outpost = this._createBuilding('outpost', x, y);
+            outpost.established = false;
+            outpost.activated = false;
+            outpost.food = 0;
+            outpost.foodMax = 85;
+            outpost.energy = 0;
+            outpost.energyMax = 100;
+            outpost.pop = 0;
+            outpost.popExact = 0;
+            outpost.popMax = 6;
+            outpost.foodRate = 0;
+            outpost.energyRate = 0;
+            outpost.depositFlash = 0;
+            this.buildings.push(outpost);
+            this.outpost = outpost;
+            return outpost;
+        }
+
+        setTransportPriority(priority) {
+            if (['food', 'energy', 'auto'].includes(priority)) {
+                this.transport.priority = priority;
+            }
+        }
+
+        setTransportDirection(direction) {
+            if (['to_outpost', 'to_main', 'auto'].includes(direction)) {
+                this.transport.direction = direction;
+            }
+        }
+
+        establishOutpost(game) {
+            if (!this.outpost || this.outpost.established) return false;
+            const cost = (game.currentLevel && game.currentLevel.outpostCost) || { ore: 40, crystal: 20 };
+            if (!this.spend(cost)) {
+                if (game.elapsedTime - this.transport.lastNoticeTime > 2.5) {
+                    this.transport.lastNoticeTime = game.elapsedTime;
+                    game.resources.addFloatingText(
+                        this.outpost.x,
+                        this.outpost.y - 44,
+                        `Need ◆${cost.ore} Ore & ❖${cost.crystal} Crystal!`,
+                        '#fbbf24'
+                    );
+                    game.audio.play('error');
+                }
+                return false;
+            }
+            this.outpost.established = true;
+            this.outpost.activated = true;
+            this.outpost.pop = 3;
+            this.outpost.popExact = 3;
+            this.outpost.food = 24;
+            this.outpost.energy = 28;
+            this.outpost.buildAnim = 0.45;
+            game.score += 180;
+            game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#38bdf8', 24, 155, 4);
+            game.resources.addFloatingText(this.outpost.x, this.outpost.y - 48, 'OUTPOST ESTABLISHED!', '#34d399');
+            game.ui.showToast('🛰 Secondary Outpost Established! Transport resources to stabilize both zones.', 'success');
+            game.audio.play('upgrade');
+            return true;
         }
 
         _createBuilding(type, x, y) {
@@ -170,6 +241,11 @@
                     this._spawnHarvesterDrone(building);
                 }
             }
+            if (building.type === 'outpost' && this.outpost) {
+                this.outpost.foodMax += 40;
+                this.outpost.energyMax += 45;
+                this.outpost.popMax += 3;
+            }
 
             game.resources.spawnBurst(building.x, building.y, '#fde047', 16, 140);
             game.resources.addFloatingText(building.x, building.y - 32, `Upgraded Lv.${building.level}!`, '#fde047');
@@ -178,7 +254,7 @@
         }
 
         demolishBuilding(building, game) {
-            if (!building || building.type === 'hub') return false;
+            if (!building || building.type === 'hub' || building.type === 'outpost') return false;
             const def = RC.CONFIG.BUILDINGS[building.type];
             // Refund 50% of base cost
             this.addResource('ore', Math.floor((def.cost.ore || 0) * 0.5));
@@ -248,6 +324,8 @@
                 if (this.selectedBuildingId === building.id) this.selectedBuildingId = null;
                 if (building.type === 'hub') {
                     this.hub = null;
+                } else if (building.type === 'outpost') {
+                    this.outpost = null;
                 }
             }
         }
@@ -375,10 +453,309 @@
 
             // 4. Update Autonomous Harvester Drones
             this._updateDrones(dt, game);
+
+            // 5. Update Secondary Outpost & Inter-Zone Transport Shuttles (Level 4)
+            this._updateOutpostAndTransport(dt, isNight, game);
         }
 
-        depositFromPlayer(player, game) {
-            if (!this.hub || !player) return false;
+        _updateOutpostAndTransport(dt, isNight, game) {
+            if (!this.outpost) return;
+            if (this.outpost.depositFlash > 0) this.outpost.depositFlash = Math.max(0, this.outpost.depositFlash - dt);
+
+            if (this.outpost.established) {
+                const { BUILDINGS, COLONY_RESOURCES } = RC.CONFIG;
+                const lvBonus = this.outpost.level - 1;
+                let eastFoodMax = 85 + lvBonus * 40;
+                let eastFoodProd = 0.8;
+                let eastEnergyMax = 100 + lvBonus * 45;
+                let eastEnergyProd = 1.1;
+                let eastEnergyCons = 0;
+                let eastPopMax = 6 + lvBonus * 3;
+
+                const wMod = (game.hazards && game.hazards.weatherModifiers) || { solarMult: 1, foodMult: 1, energyConsMult: 1 };
+                const solarMult = typeof wMod.solarMult === 'number' ? wMod.solarMult : 1.0;
+                const foodMult = typeof wMod.foodMult === 'number' ? wMod.foodMult : 1.0;
+
+                for (const b of this.buildings) {
+                    if (b.type === 'outpost' || b.x <= 640) continue;
+                    const def = BUILDINGS[b.type];
+                    if (!def) continue;
+                    const lvScale = 1 + (b.level - 1) * 0.35;
+                    if (def.foodCap) eastFoodMax += Math.round(def.foodCap * lvScale);
+                    if (def.foodProd) eastFoodProd += def.foodProd * lvScale;
+                    if (def.energyCap) eastEnergyMax += Math.round(def.energyCap * lvScale);
+                    if (def.energyProd) {
+                        const eBase = isNight && typeof def.energyNightProd === 'number' ? def.energyNightProd : def.energyProd;
+                        eastEnergyProd += eBase * lvScale * (b.type === 'solar' ? solarMult : 1.0);
+                    }
+                    if (def.energyCons) eastEnergyCons += def.energyCons;
+                    if (def.popCap) eastPopMax += Math.round(def.popCap * lvScale);
+                }
+
+                this.outpost.foodMax = eastFoodMax;
+                this.outpost.energyMax = eastEnergyMax;
+                this.outpost.popMax = eastPopMax;
+
+                const pop = Math.max(0, this.outpost.pop);
+                const cfg = this.resourceSystem.colonyConfig;
+                const stormFactor = Math.max(game.hazards && game.hazards.stormIntensity > 0.25 ? 1.2 : 1.0, wMod.energyConsMult || 1.0);
+
+                const eCons = (eastEnergyCons + pop * COLONY_RESOURCES.energy.perPopConsumption * cfg.energyConsScale) * stormFactor;
+                this.outpost.energyRate = eastEnergyProd - eCons;
+                this.outpost.energy = RC.Physics.clamp(this.outpost.energy + this.outpost.energyRate * dt, 0, this.outpost.energyMax);
+
+                const eastEff = (this.outpost.energy <= 0.1 && eastEnergyProd < eCons) ? 0.45 : 1.0;
+                const fProd = eastFoodProd * eastEff * foodMult;
+                const fCons = pop * COLONY_RESOURCES.food.perPopConsumption * cfg.foodConsScale;
+                this.outpost.foodRate = fProd - fCons;
+                this.outpost.food = RC.Physics.clamp(this.outpost.food + this.outpost.foodRate * dt, 0, this.outpost.foodMax);
+
+                let popDelta = 0;
+                if (this.outpost.food <= 0.05 || this.outpost.energy <= 0.05) {
+                    if (this.outpost.food <= 0.05) popDelta -= cfg.popDecayRate;
+                    if (this.outpost.energy <= 0.05) popDelta -= cfg.popDecayRate * 0.75;
+                } else if (this.outpost.food >= 28 && this.outpost.energy >= 32 && this.outpost.popExact < this.outpost.popMax) {
+                    popDelta += cfg.popGrowthRate;
+                }
+                const prevPop = this.outpost.pop;
+                this.outpost.popExact = RC.Physics.clamp(this.outpost.popExact + popDelta * dt, 0, this.outpost.popMax);
+                this.outpost.pop = RC.Physics.clamp(Math.round(this.outpost.popExact), 0, this.outpost.popMax);
+                if (this.outpost.pop > prevPop) {
+                    game.resources.addFloatingText(this.outpost.x, this.outpost.y - 40, '+1 Outpost Pop', '#38bdf8');
+                } else if (this.outpost.pop < prevPop) {
+                    game.resources.addFloatingText(this.outpost.x, this.outpost.y - 40, '-1 Outpost Pop!', '#f43f5e');
+                }
+            }
+
+            // Transport Shuttle timers & movement
+            if (this.transport.manualCooldown > 0) {
+                this.transport.manualCooldown = Math.max(0, this.transport.manualCooldown - dt);
+            }
+            const s = this.transport.shuttle;
+            if (s && s.active) {
+                const target = s.waypoints[s.wpIdx];
+                const d = RC.Physics.dist(s.x, s.y, target.x, target.y);
+                if (d < 10) {
+                    s.wpIdx += 1;
+                    if (s.wpIdx >= s.waypoints.length) {
+                        this._deliverShuttleCargo(s, game);
+                        this.transport.shuttle = null;
+                    }
+                } else {
+                    const ang = RC.Physics.angle(s.x, s.y, target.x, target.y);
+                    s.angle = ang;
+                    s.x += Math.cos(ang) * s.speed * dt;
+                    s.y += Math.sin(ang) * s.speed * dt;
+                }
+            } else if (this.outpost.established) {
+                this.transport.autoTimer -= dt;
+                if (this.transport.autoTimer <= 0) {
+                    this.transport.autoTimer = 7.5;
+                    this.dispatchTransportShuttle(game, false);
+                }
+            }
+        }
+
+        dispatchTransportShuttle(game, isManual = false) {
+            if (!this.outpost || !this.outpost.established || !this.hub) return false;
+            if (this.transport.shuttle && this.transport.shuttle.active) {
+                if (isManual) game.ui.showToast('Transport Shuttle currently in transit!', 'info');
+                return false;
+            }
+            if (isManual && this.transport.manualCooldown > 0) return false;
+
+            const main = this.resourceSystem.main;
+            const out = this.outpost;
+            const dir = this.transport.direction;
+            const prio = this.transport.priority;
+
+            // Decide route direction (which zone needs resources vs donor zone)
+            let toZone = 'outpost';
+            if (dir === 'to_main') {
+                toZone = 'main';
+            } else if (dir === 'to_outpost') {
+                toZone = 'outpost';
+            } else {
+                const mainRatio = Math.min(main.food.current / 40, main.energy.current / 45);
+                const outRatio = Math.min(out.food / 40, out.energy / 45);
+                toZone = outRatio <= mainRatio ? 'outpost' : 'main';
+            }
+
+            const getLevel = (zone, res) => {
+                if (zone === 'main') return res === 'food' ? main.food.current : main.energy.current;
+                return res === 'food' ? out.food : out.energy;
+            };
+            const getMax = (zone, res) => {
+                if (zone === 'main') return res === 'food' ? main.food.max : main.energy.max;
+                return res === 'food' ? out.foodMax : out.energyMax;
+            };
+            const addZone = (zone, res, delta) => {
+                if (zone === 'main') {
+                    if (res === 'food') main.food.current = RC.Physics.clamp(main.food.current + delta, 0, main.food.max);
+                    else main.energy.current = RC.Physics.clamp(main.energy.current + delta, 0, main.energy.max);
+                } else {
+                    if (res === 'food') out.food = RC.Physics.clamp(out.food + delta, 0, out.foodMax);
+                    else out.energy = RC.Physics.clamp(out.energy + delta, 0, out.energyMax);
+                }
+            };
+
+            const fromZone = toZone === 'outpost' ? 'main' : 'outpost';
+            const foodNeedScore = getMax(toZone, 'food') > getLevel(toZone, 'food') ? (40 - getLevel(toZone, 'food')) : -999;
+            const energyNeedScore = getMax(toZone, 'energy') > getLevel(toZone, 'energy') ? (45 - getLevel(toZone, 'energy')) : -999;
+            const firstChoice = prio === 'food'
+                ? 'food'
+                : prio === 'energy'
+                    ? 'energy'
+                    : (foodNeedScore >= energyNeedScore ? 'food' : 'energy');
+            const choices = [firstChoice, firstChoice === 'food' ? 'energy' : 'food'];
+
+            let chosen = null;
+            let sendAmt = 0;
+            for (const res of choices) {
+                const availSender = getLevel(fromZone, res) - 14;
+                const freeDest = getMax(toZone, res) - getLevel(toZone, res);
+                const amt = Math.floor(Math.min(18, availSender, freeDest));
+                if (amt >= 5) {
+                    chosen = res;
+                    sendAmt = amt;
+                    break;
+                }
+            }
+
+            if (!chosen) {
+                if (isManual) {
+                    game.ui.showToast('Cannot dispatch: sender reserve too low or destination tank full!', 'warning');
+                    game.audio.play('error');
+                }
+                return false;
+            }
+
+            addZone(fromZone, chosen, -sendAmt);
+            const paths = game.transportPaths || [];
+            const corridor = chosen === 'food' ? paths[0] : (paths[1] || paths[0]);
+            const rawPts = corridor ? corridor.points.map((p) => ({ x: p.x, y: p.y })) : [
+                { x: this.hub.x, y: this.hub.y },
+                { x: this.outpost.x, y: this.outpost.y }
+            ];
+            const pts = toZone === 'outpost' ? rawPts : [...rawPts].reverse();
+
+            this.transport.shuttle = {
+                active: true,
+                x: pts[0].x,
+                y: pts[0].y,
+                angle: 0,
+                speed: isManual ? 310 : 250,
+                cargoType: chosen,
+                amount: sendAmt,
+                toZone,
+                waypoints: pts,
+                wpIdx: 1
+            };
+            if (isManual) this.transport.manualCooldown = 3.5;
+
+            const origin = fromZone === 'main' ? this.hub : this.outpost;
+            game.resources.addFloatingText(
+                origin.x,
+                origin.y - 40,
+                `Shuttle -${sendAmt} ${chosen === 'food' ? 'Food' : 'Energy'} →`,
+                chosen === 'food' ? '#34d399' : '#38bdf8'
+            );
+            game.audio.play('dash');
+            return true;
+        }
+
+        _deliverShuttleCargo(shuttle, game) {
+            if (!this.hub || !this.outpost) return;
+            const main = this.resourceSystem.main;
+            const isOut = shuttle.toZone === 'outpost';
+            if (isOut) {
+                if (shuttle.cargoType === 'food') {
+                    this.outpost.food = Math.min(this.outpost.foodMax, this.outpost.food + shuttle.amount);
+                } else {
+                    this.outpost.energy = Math.min(this.outpost.energyMax, this.outpost.energy + shuttle.amount);
+                }
+                this.outpost.depositFlash = 0.6;
+            } else {
+                if (shuttle.cargoType === 'food') {
+                    main.food.current = Math.min(main.food.max, main.food.current + shuttle.amount);
+                } else {
+                    main.energy.current = Math.min(main.energy.max, main.energy.current + shuttle.amount);
+                }
+                this.depositFlash = 0.6;
+            }
+            const dest = isOut ? this.outpost : this.hub;
+            game.resources.spawnBurst(dest.x, dest.y, shuttle.cargoType === 'food' ? '#34d399' : '#38bdf8', 12, 110);
+            game.resources.addFloatingText(
+                dest.x,
+                dest.y - 44,
+                `Shuttle +${shuttle.amount} ${shuttle.cargoType === 'food' ? 'Food' : 'Energy'}`,
+                shuttle.cargoType === 'food' ? '#6ee7b7' : '#7dd3fc'
+            );
+            game.audio.play('pickup');
+        }
+
+        depositFromPlayer(player, game, target = 'hub') {
+            if (!player) return false;
+            if (target === 'outpost') {
+                if (!this.outpost) return false;
+                if (!this.outpost.established) {
+                    this.establishOutpost(game);
+                    return false;
+                }
+                const total = player.getCargoTotal();
+                if (total <= 0) return false;
+
+                const parts = [];
+                let depositedAny = 0;
+                const fRatio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
+                const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
+
+                if (player.cargo.biomass > 0) {
+                    const freeF = Math.max(0, this.outpost.foodMax - this.outpost.food);
+                    const usedBio = Math.min(player.cargo.biomass, freeF / fRatio);
+                    if (usedBio > 0.1) {
+                        const fg = usedBio * fRatio;
+                        this.outpost.food = Math.min(this.outpost.foodMax, this.outpost.food + fg);
+                        player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
+                        depositedAny += usedBio;
+                        parts.push(`+${Math.round(fg)} Food`);
+                    } else {
+                        game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Food Full! Upgrade!', '#fbbf24');
+                    }
+                }
+                if (player.cargo.crystal > 0) {
+                    const freeE = Math.max(0, this.outpost.energyMax - this.outpost.energy);
+                    const usedCry = Math.min(player.cargo.crystal, freeE / eRatio);
+                    if (usedCry > 0.1) {
+                        const eg = usedCry * eRatio;
+                        this.outpost.energy = Math.min(this.outpost.energyMax, this.outpost.energy + eg);
+                        player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
+                        depositedAny += usedCry;
+                        parts.push(`+${Math.round(eg)} Energy`);
+                    } else {
+                        game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Energy Full! Upgrade!', '#fbbf24');
+                    }
+                }
+                if (player.cargo.ore > 0) {
+                    const oreAmt = player.cargo.ore;
+                    this.addResource('ore', oreAmt);
+                    player.cargo.ore = 0;
+                    depositedAny += oreAmt;
+                    parts.push(`+${Math.round(oreAmt)} Ore`);
+                }
+
+                if (depositedAny > 0) {
+                    game.score += Math.round(depositedAny * 2.5);
+                    this.outpost.depositFlash = 0.55;
+                    game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#34d399', 14, 125);
+                    game.resources.addFloatingText(this.outpost.x, this.outpost.y - 44, `Outpost: ${parts.join(' ')}`, '#6ee7b7');
+                    game.audio.play('pickup');
+                    return true;
+                }
+                return false;
+            }
+
+            if (!this.hub) return false;
             const total = player.getCargoTotal();
             if (total <= 0) return false;
 
@@ -544,6 +921,41 @@
                 ctx.textAlign = 'center';
                 ctx.fillStyle = hasCargo ? '#fde047' : 'rgba(125, 211, 252, 0.72)';
                 ctx.fillText(hasCargo ? '▼ DEPOSIT CARGO HERE ▼' : 'RESOURCE DEPOSIT POINT', 0, dR + 13);
+                ctx.restore();
+            }
+
+            if (this.outpost) {
+                const hasCargo = game.player && game.player.getCargoTotal() > 0.2;
+                const dR = this.depositRadius;
+                ctx.save();
+                ctx.translate(this.outpost.x, this.outpost.y);
+                const pulse = 0.55 + Math.sin(time * 4) * 0.25;
+                ctx.strokeStyle = !this.outpost.established
+                    ? `rgba(251, 191, 36, ${pulse})`
+                    : this.outpost.depositFlash > 0
+                        ? 'rgba(52, 211, 153, 0.95)'
+                        : hasCargo
+                            ? `rgba(52, 211, 153, ${pulse})`
+                            : 'rgba(16, 185, 129, 0.36)';
+                ctx.lineWidth = !this.outpost.established || hasCargo || this.outpost.depositFlash > 0 ? 2.8 : 1.6;
+                ctx.setLineDash([10, 8]);
+                ctx.beginPath();
+                ctx.arc(0, 0, dR, -time * 0.4, -time * 0.4 + Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+
+                ctx.font = '700 9.5px "Segoe UI", system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = !this.outpost.established ? '#fde047' : hasCargo ? '#6ee7b7' : 'rgba(110, 231, 183, 0.78)';
+                ctx.fillText(
+                    !this.outpost.established
+                        ? '▶ DRIVE HERE TO ESTABLISH (◆40 ❖20) ◀'
+                        : hasCargo
+                            ? '▼ OUTPOST STORAGE DEPOSIT ▼'
+                            : 'OUTPOST STORAGE RING',
+                    0,
+                    dR + 13
+                );
                 ctx.restore();
             }
 
@@ -723,6 +1135,49 @@
                 ctx.restore();
 
                 // Drone mining beam
+            }
+
+            // 5. Inter-Zone Transport Shuttle (Level 4)
+            if (this.transport && this.transport.shuttle && this.transport.shuttle.active) {
+                const s = this.transport.shuttle;
+                ctx.save();
+                ctx.translate(s.x, s.y);
+                ctx.rotate(s.angle);
+                const cColor = s.cargoType === 'food' ? '#10b981' : '#38bdf8';
+
+                // Thruster glow
+                ctx.fillStyle = 'rgba(251, 191, 36, 0.65)';
+                ctx.beginPath();
+                ctx.arc(-14, 0, 5 + Math.sin(time * 24) * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Shuttle hull
+                ctx.fillStyle = '#0f172a';
+                ctx.strokeStyle = '#e2e8f0';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(15, 0);
+                ctx.lineTo(-11, -10);
+                ctx.lineTo(-7, 0);
+                ctx.lineTo(-11, 10);
+                ctx.closePath();
+                ctx.fill();
+                ctx.stroke();
+
+                // Glowing resource cargo pod
+                ctx.fillStyle = cColor;
+                ctx.beginPath();
+                ctx.arc(1, 0, 5.5, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+
+                ctx.save();
+                ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillStyle = s.cargoType === 'food' ? '#6ee7b7' : '#7dd3fc';
+                ctx.fillText(`${s.cargoType === 'food' ? '🌾' : '⚡'} +${s.amount}`, s.x, s.y - 16);
+                ctx.restore();
+            }
                 if (drone.state === 'mining' && drone.targetNodeId) {
                     const node = game.resources.nodes.find((n) => n.id === drone.targetNodeId);
                     if (node) {
@@ -773,6 +1228,38 @@
                     ctx.arc(0, 0, b.radius * 0.65, 0, Math.PI * 2);
                     ctx.stroke();
                     ctx.setLineDash([]);
+                    break;
+                }
+                case 'outpost': {
+                    const online = b.established;
+                    ctx.fillStyle = online ? '#064e3b' : '#1e293b';
+                    ctx.strokeStyle = online ? '#34d399' : '#f59e0b';
+                    ctx.lineWidth = 3;
+                    ctx.beginPath();
+                    for (let i = 0; i < 6; i++) {
+                        const a = (i / 6) * Math.PI * 2;
+                        const px = Math.cos(a) * b.radius;
+                        const py = Math.sin(a) * b.radius;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.stroke();
+
+                    ctx.rotate(-time * (online ? 1.1 : 0.25));
+                    ctx.strokeStyle = online ? 'rgba(110, 231, 183, 0.7)' : 'rgba(251, 191, 36, 0.45)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([7, 6]);
+                    ctx.beginPath();
+                    ctx.arc(0, 0, b.radius * 0.62, 0, Math.PI * 2);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+
+                    ctx.fillStyle = online ? '#6ee7b7' : '#fde047';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 7, 0, Math.PI * 2);
+                    ctx.fill();
                     break;
                 }
                 case 'turret': {
