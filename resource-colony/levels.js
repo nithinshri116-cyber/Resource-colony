@@ -152,6 +152,7 @@
             noWaves: true,
             o2DrainScale: 0.75,
             outpostCost: { ore: 40, crystal: 20 },
+            activationReq: { food: 25, energy: 30 },
             mainMin: { food: 35, energy: 40, population: 5 },
             outpostMin: { food: 35, energy: 40, population: 3 },
             stabilityHoldSeconds: 20,
@@ -163,7 +164,7 @@
             hasStorms: true,
             hasMeteors: false,
             hasVents: false,
-            startingResources: { ore: 95, crystal: 35, biomass: 25 },
+            startingResources: { ore: 105, crystal: 40, biomass: 25 },
             colonyConfig: {
                 initialPop: 6,
                 initialFood: 54,

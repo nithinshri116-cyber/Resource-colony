@@ -1149,6 +1149,26 @@ button {
     color: #93c5fd;
     letter-spacing: 0.04em;
 }
+.exp-zone-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+}
+.zone-pill {
+    font-size: 0.56rem;
+    font-weight: 800;
+    padding: 1px 4px;
+    border-radius: 4px;
+    letter-spacing: 0.04em;
+}
+.zone-pill.ok { background: rgba(16, 185, 129, 0.24); color: #6ee7b7; }
+.zone-pill.warn { background: rgba(245, 158, 11, 0.26); color: #fcd34d; }
+.zone-pill.crit { background: rgba(244, 63, 94, 0.3); color: #fecdd3; }
+.zone-pill.info { background: rgba(56, 189, 248, 0.25); color: #7dd3fc; }
+.exp-progress-wrap {
+    margin-bottom: 6px;
+}
 .exp-zone-stats {
     font-size: 0.68rem;
     font-weight: 700;

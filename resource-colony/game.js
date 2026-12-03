@@ -468,7 +468,7 @@
                 const { food, energy, population } = this.resourceSystem.main;
                 const out = this.colony.outpost;
                 const mainCrit = food.current <= 0.1 || energy.current <= 0.1;
-                const outCrit = !!(out && out.established && (out.food <= 0.1 || out.energy <= 0.1));
+                const outCrit = !!(out && out.established && out.activated && (out.food <= 0.1 || out.energy <= 0.1));
                 if (mainCrit || outCrit) {
                     this.criticalShortageTimer += dt;
                 } else {
@@ -562,7 +562,7 @@
                 this._finishGame(false, 'Secondary Outpost structural integrity reached zero.');
                 return;
             }
-            if (this.colony.outpost && this.colony.outpost.established && this.colony.outpost.pop <= 0) {
+            if (this.colony.outpost && this.colony.outpost.activated && this.colony.outpost.pop <= 0) {
                 this._finishGame(false, 'Secondary Outpost population reached zero from resource depletion.');
                 return;
             }

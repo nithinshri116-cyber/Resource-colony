@@ -192,13 +192,26 @@
             </div>
             <div class="exp-zones-grid">
                 <div class="exp-zone-box">
-                    <div class="exp-zone-title">🏛 MAIN BASE (WEST)</div>
+                    <div class="exp-zone-top">
+                        <span class="exp-zone-title">🏛 MAIN (W)</span>
+                        <span id="exp-main-status" class="zone-pill ok">STABLE</span>
+                    </div>
                     <div id="exp-main-stats" class="exp-zone-stats">F 0/0 · E 0/0 · P 0</div>
                 </div>
                 <div class="exp-zone-box">
-                    <div class="exp-zone-title">🛰 OUTPOST (EAST)</div>
+                    <div class="exp-zone-top">
+                        <span class="exp-zone-title">🛰 OUTPOST (E)</span>
+                        <span id="exp-outpost-status" class="zone-pill warn">UNBUILT</span>
+                    </div>
                     <div id="exp-outpost-stats" class="exp-zone-stats">Need ◆40 ❖20 at Pad</div>
                 </div>
+            </div>
+            <div class="exp-progress-wrap">
+                <div class="dual-row">
+                    <span>Expansion Progress</span>
+                    <strong id="exp-progress-pct">0%</strong>
+                </div>
+                <div class="bar-track thin"><div id="exp-progress-bar" class="bar-fill food"></div></div>
             </div>
             <div class="exp-controls">
                 <span class="exp-ctrl-label">Transport First (T):</span>
@@ -217,10 +230,10 @@
                 </div>
             </div>
             <div class="exp-shuttle-row">
-                <span id="exp-shuttle-status" class="exp-shuttle-txt">Shuttle Idle</span>
+                <span id="exp-shuttle-status" class="exp-shuttle-txt">Ready · Click Send or [G]</span>
                 <button id="btn-dispatch-shuttle" class="btn-mini accent" title="Dispatch Inter-Zone Transport Shuttle (G)">Send (G)</button>
             </div>
-            <div id="exp-win-status" class="dual-stability warn">Establish Outpost (◆40 ❖20) &amp; stabilize both zones</div>
+            <div id="exp-win-status" class="dual-stability warn">Establish Outpost (◆40 ❖20) &amp; activate with resources</div>
         </aside>
 
         <!-- Toast Alert Banner -->

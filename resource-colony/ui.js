@@ -42,7 +42,8 @@
                 'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
                 'dual-target-tracker', 'dual-food-text', 'dual-food-bar', 'dual-energy-text', 'dual-energy-bar', 'dual-stability-text',
                 'weather-event-tracker', 'weather-state-badge', 'weather-next-text', 'weather-solar-val', 'weather-food-val', 'weather-vis-val', 'weather-events-text',
-                'expansion-tracker', 'exp-outpost-badge', 'exp-main-stats', 'exp-outpost-stats',
+                'expansion-tracker', 'exp-outpost-badge', 'exp-main-status', 'exp-main-stats', 'exp-outpost-status', 'exp-outpost-stats',
+                'exp-progress-pct', 'exp-progress-bar',
                 'btn-prio-food', 'btn-prio-energy', 'btn-prio-auto', 'btn-dir-to-outpost', 'btn-dir-to-main', 'btn-dir-auto',
                 'exp-shuttle-status', 'btn-dispatch-shuttle', 'exp-win-status',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
@@ -562,9 +563,12 @@
                         `Objective: Survive ${hazards.totalWeatherEvents} Events (${hazards.eventsSurvived}/${hazards.totalWeatherEvents}) & Hold Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}`;
                 } else if (isExpansion) {
                     const outEst = colony.outpost && colony.outpost.established;
-                    this.els['hud-objective'].textContent = outEst
-                        ? `Objective: Stabilize Main & Outpost Territories (${Math.floor(this.game.expansionHoldTimer)}/${currentLevel.stabilityHoldSeconds || 20}s)`
-                        : 'Objective: Drive to East Pad (◆40 ❖20) to Establish Secondary Outpost';
+                    const outAct = colony.outpost && colony.outpost.activated;
+                    this.els['hud-objective'].textContent = !outEst
+                        ? 'Objective: Drive to East Pad (◆40 ❖20) to Establish Secondary Outpost'
+                        : !outAct
+                            ? `Objective: Supply Outpost (F ${Math.round(colony.outpost.food)}/25, E ${Math.round(colony.outpost.energy)}/30) to Activate`
+                            : `Objective: Stabilize Main & Outpost Territories (${Math.floor(this.game.expansionHoldTimer)}/${currentLevel.stabilityHoldSeconds || 20}s)`;
                 } else if (isDual) {
                     const t = currentLevel.deliveryTargets || { food: 90, energy: 90 };
                     this.els['hud-objective'].textContent =
@@ -753,20 +757,80 @@
 
             const mReq = currentLevel.mainMin || { food: 35, energy: 40, population: 5 };
             const oReq = currentLevel.outpostMin || { food: 35, energy: 40, population: 3 };
+            const actReq = currentLevel.activationReq || { food: 25, energy: 30 };
             const holdReq = currentLevel.stabilityHoldSeconds || 20;
 
+            // Main Base zone status indicator
+            const mainFull = food.current >= food.max - 0.5 && energy.current >= energy.max - 0.5;
+            if (food.current <= 0.1 || energy.current <= 0.1 || population.current <= 1) {
+                this.els['exp-main-status'].className = 'zone-pill crit';
+                this.els['exp-main-status'].textContent = 'CRITICAL';
+            } else if (food.current < mReq.food || energy.current < mReq.energy || population.current < mReq.population) {
+                this.els['exp-main-status'].className = 'zone-pill warn';
+                this.els['exp-main-status'].textContent = 'LOW';
+            } else if (mainFull) {
+                this.els['exp-main-status'].className = 'zone-pill info';
+                this.els['exp-main-status'].textContent = 'FULL CAP';
+            } else {
+                this.els['exp-main-status'].className = 'zone-pill ok';
+                this.els['exp-main-status'].textContent = 'STABLE';
+            }
+
+            // Secondary Outpost zone stats & status indicator
             if (out && out.established) {
                 this.els['exp-outpost-stats'].textContent =
                     `F ${Math.round(out.food)}/${out.foodMax} · E ${Math.round(out.energy)}/${out.energyMax} · P ${out.pop}`;
                 const holdDone = Math.floor(this.game.expansionHoldTimer);
-                this.els['exp-outpost-badge'].className = `weather-badge ${holdDone > 0 ? 'recovery' : 'clear'}`;
-                this.els['exp-outpost-badge'].textContent = holdDone > 0 ? `HOLD ${holdDone}/${holdReq}S` : 'ACTIVE';
+                if (!out.activated) {
+                    this.els['exp-outpost-status'].className = 'zone-pill info';
+                    this.els['exp-outpost-status'].textContent = 'DORMANT';
+                    this.els['exp-outpost-badge'].className = 'weather-badge warning';
+                    this.els['exp-outpost-badge'].textContent = 'DORMANT';
+                } else {
+                    const outFull = out.food >= out.foodMax - 0.5 && out.energy >= out.energyMax - 0.5;
+                    if (out.food <= 0.1 || out.energy <= 0.1 || out.pop <= 1) {
+                        this.els['exp-outpost-status'].className = 'zone-pill crit';
+                        this.els['exp-outpost-status'].textContent = 'CRITICAL';
+                    } else if (out.food < oReq.food || out.energy < oReq.energy || out.pop < oReq.population) {
+                        this.els['exp-outpost-status'].className = 'zone-pill warn';
+                        this.els['exp-outpost-status'].textContent = 'LOW';
+                    } else if (outFull) {
+                        this.els['exp-outpost-status'].className = 'zone-pill info';
+                        this.els['exp-outpost-status'].textContent = 'FULL CAP';
+                    } else {
+                        this.els['exp-outpost-status'].className = 'zone-pill ok';
+                        this.els['exp-outpost-status'].textContent = 'STABLE';
+                    }
+                    this.els['exp-outpost-badge'].className = `weather-badge ${holdDone > 0 ? 'recovery' : 'clear'}`;
+                    this.els['exp-outpost-badge'].textContent = holdDone > 0 ? `HOLD ${holdDone}/${holdReq}S` : 'ACTIVE';
+                }
             } else {
                 const cost = currentLevel.outpostCost || { ore: 40, crystal: 20 };
                 this.els['exp-outpost-stats'].textContent = `Need ◆${cost.ore} ❖${cost.crystal} at East Pad`;
+                this.els['exp-outpost-status'].className = 'zone-pill warn';
+                this.els['exp-outpost-status'].textContent = 'UNBUILT';
                 this.els['exp-outpost-badge'].className = 'weather-badge warning';
                 this.els['exp-outpost-badge'].textContent = 'UNBUILT';
             }
+
+            // Expansion Progress Bar (0-100%: 20% establish, 25% activation supplies, 25% dual thresholds, 30% hold)
+            let progress = 0;
+            if (out && out.established) {
+                progress += 20;
+                const actRatio = out.activated
+                    ? 1
+                    : 0.5 * (Math.min(1, out.food / actReq.food) + Math.min(1, out.energy / actReq.energy));
+                progress += 25 * actRatio;
+                if (out.activated) {
+                    const mRatio = (Math.min(1, food.current / mReq.food) + Math.min(1, energy.current / mReq.energy) + Math.min(1, population.current / mReq.population)) / 3;
+                    const oRatio = (Math.min(1, out.food / oReq.food) + Math.min(1, out.energy / oReq.energy) + Math.min(1, out.pop / oReq.population)) / 3;
+                    progress += 25 * Math.min(1, (mRatio + oRatio) * 0.5);
+                    progress += 30 * Math.min(1, this.game.expansionHoldTimer / holdReq);
+                }
+            }
+            const pct = Math.min(100, Math.max(0, Math.round(progress)));
+            this.els['exp-progress-pct'].textContent = `${pct}%`;
+            this.els['exp-progress-bar'].style.width = `${pct}%`;
 
             this.els['btn-prio-food'].classList.toggle('active', t.priority === 'food');
             this.els['btn-prio-energy'].classList.toggle('active', t.priority === 'energy');
@@ -780,19 +844,23 @@
                 this.els['exp-shuttle-status'].textContent =
                     `In Transit: +${s.amount} ${s.cargoType === 'food' ? 'Food' : 'Energy'} → ${s.toZone === 'outpost' ? 'Outpost' : 'Main'}`;
             } else if (!out || !out.established) {
-                this.els['exp-shuttle-status'].textContent = 'Establish Outpost first';
+                this.els['exp-shuttle-status'].textContent = 'Build Outpost Pad first';
+            } else if (t.manualCooldown > 0) {
+                this.els['exp-shuttle-status'].textContent = `Refueling (${t.manualCooldown.toFixed(1)}s)`;
             } else {
-                this.els['exp-shuttle-status'].textContent = `Auto Dispatch in ${Math.ceil(t.autoTimer)}s`;
+                this.els['exp-shuttle-status'].textContent = 'Ready · Click Send or [G]';
             }
 
-            const bothOk = !!(out && out.established &&
+            const bothOk = !!(out && out.established && out.activated &&
                 food.current >= mReq.food && energy.current >= mReq.energy && population.current >= mReq.population &&
                 out.food >= oReq.food && out.energy >= oReq.energy && out.pop >= oReq.population);
             this.els['exp-win-status'].textContent = !out || !out.established
                 ? '1) Drive to East Pad to establish Outpost'
-                : bothOk
-                    ? `✓ Both Zones Stabilized! Holding ${Math.floor(this.game.expansionHoldTimer)}/${holdReq}s`
-                    : `Hold Main (F≥${mReq.food},E≥${mReq.energy},P≥${mReq.population}) & Outpost (F≥${oReq.food},E≥${oReq.energy},P≥${oReq.population})`;
+                : !out.activated
+                    ? `2) Supply Outpost (F ${Math.round(out.food)}/${actReq.food}, E ${Math.round(out.energy)}/${actReq.energy}) to activate`
+                    : bothOk
+                        ? `✓ Both Zones Stabilized! Holding ${Math.floor(this.game.expansionHoldTimer)}/${holdReq}s`
+                        : `3) Stabilize Main (F≥${mReq.food},E≥${mReq.energy},P≥${mReq.population}) & Outpost (F≥${oReq.food},E≥${oReq.energy},P≥${oReq.population})`;
             this.els['exp-win-status'].className = `dual-stability ${bothOk ? 'ok' : 'warn'}`;
         }
 
