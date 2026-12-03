@@ -16,6 +16,13 @@
             this.renderLevelSelect();
             this.syncSettingsUI();
             this.syncMenuTelemetry();
+            if (this.game.resourceSystem) {
+                this.game.resourceSystem.onChange = () => {
+                    if (this.game.state === 'playing' || this.game.state === 'paused') {
+                        this.updateHUD();
+                    }
+                };
+            }
         }
 
         _cacheElements() {
@@ -25,11 +32,12 @@
                 'menu-sound-icon', 'menu-sound-state', 'menu-sound-led', 'menu-diff-badge',
                 'menu-stat-sectors', 'menu-stat-mined', 'menu-stat-kills',
                 'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass', 'hud-cargo', 'hud-cargo-pill',
-                'hud-food-card', 'hud-food-val', 'hud-food-bar', 'hud-food-rate',
-                'hud-energy-card', 'hud-energy-val', 'hud-energy-bar', 'hud-energy-rate',
-                'hud-pop-card', 'hud-pop-val', 'hud-pop-bar', 'hud-pop-rate',
+                'hud-food-card', 'hud-food-val', 'hud-food-bar', 'hud-food-rate', 'hud-food-warn',
+                'hud-energy-card', 'hud-energy-val', 'hud-energy-bar', 'hud-energy-rate', 'hud-energy-warn',
+                'hud-pop-card', 'hud-pop-val', 'hud-pop-bar', 'hud-pop-rate', 'hud-pop-warn',
                 'hud-hp-bar', 'hud-hp-text',
-                'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-bar', 'hud-hub-text',
+                'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-card', 'hud-hub-bar', 'hud-hub-text', 'hud-hub-warn',
+                'hud-score', 'hud-timer-label', 'hud-timer', 'hud-objective', 'hud-warning-strip', 'hud-warning-text',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
                 'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
                 'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
@@ -443,11 +451,39 @@
             this.els['hud-o2-zone'].textContent = player.inOxygenZone ? 'O2 SAFE' : 'EXPOSED';
             this.els['hud-o2-zone'].className = `zone-badge ${player.inOxygenZone ? 'safe' : 'warn'}`;
 
-            // Hub HP
+            // Hub HP (Colony Health)
             const hub = colony.hub;
             const hubPct = hub ? Math.max(0, Math.round((hub.hp / hub.maxHp) * 100)) : 0;
             this.els['hud-hub-bar'].style.width = `${hubPct}%`;
             this.els['hud-hub-text'].textContent = hub ? `${Math.ceil(hub.hp)}/${hub.maxHp}` : '0/0';
+            if (this.els['hud-hub-card']) {
+                this.els['hud-hub-card'].classList.toggle('critical', hubPct <= 35);
+            }
+            if (this.els['hud-hub-warn']) {
+                this.els['hud-hub-warn'].classList.toggle('hidden', hubPct > 35);
+            }
+
+            // Score, Countdown Timer, Level & Mission Objective
+            if (this.els['hud-score']) {
+                this.els['hud-score'].textContent = this.game.score.toLocaleString();
+            }
+            if (this.els['hud-timer'] && this.els['hud-timer-label']) {
+                if (hazards.waveState === 'prep') {
+                    this.els['hud-timer-label'].textContent = '⏱ WAVE IN';
+                    this.els['hud-timer'].textContent = this._formatClock(Math.ceil(hazards.waveTimer));
+                } else {
+                    this.els['hud-timer-label'].textContent = hazards.waveState === 'all_cleared' ? '⏱ CLEAR' : '⏱ TIME';
+                    this.els['hud-timer'].textContent = this._formatClock(Math.floor(this.game.elapsedTime));
+                }
+            }
+            if (this.els['hud-objective']) {
+                this.els['hud-objective'].textContent = currentLevel.id === 'endless'
+                    ? `Objective: Survive Endless Frontier (Wave ${hazards.waveNumber}) & Protect Colony Base`
+                    : `Objective: Survive ${currentLevel.waves} Waves (${hazards.waveNumber}/${currentLevel.waves}) & Protect Colony Base`;
+            }
+
+            // Persistent Resource Warning Strip
+            this._updateWarningStrip(resourceSystem, hubPct, player);
 
             // Day / Night & Wave
             this.els['hud-sector-name'].textContent = currentLevel.name;
@@ -497,11 +533,62 @@
             this._updateInspector();
         }
 
+        _formatClock(totalSeconds) {
+            const s = Math.max(0, Math.floor(totalSeconds));
+            const mins = Math.floor(s / 60);
+            const secs = s % 60;
+            return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }
+
+        _updateWarningStrip(resourceSystem, hubPct, player) {
+            const strip = this.els['hud-warning-strip'];
+            const textEl = this.els['hud-warning-text'];
+            if (!strip || !textEl) return;
+
+            const { food, energy, population } = resourceSystem.main;
+            let msg = '';
+            let level = '';
+
+            if (food.status === 'critical') {
+                msg = 'CRITICAL: FOOD DEPLETED — Population declining! Harvest Biomass or build Oxygen/Bio-Domes.';
+                level = 'critical';
+            } else if (energy.status === 'critical') {
+                msg = 'CRITICAL: ENERGY BLACKOUT — Operations slowed! Build Solar Arrays or Crystal Reactors.';
+                level = 'critical';
+            } else if (hubPct <= 35) {
+                msg = `CRITICAL: COLONY HEALTH LOW (${hubPct}%) — Repair Command Hub immediately!`;
+                level = 'critical';
+            } else if (!player.inOxygenZone && player.o2 < 30) {
+                msg = `CRITICAL: SUIT OXYGEN LOW (${Math.ceil(player.o2)}%) — Return to O2 Safe Zone!`;
+                level = 'critical';
+            } else if (population.status === 'critical') {
+                msg = 'CRITICAL: POPULATION DECLINING — Stabilize Food & Energy supplies!';
+                level = 'critical';
+            } else if (food.status === 'low') {
+                msg = 'WARNING: FOOD RESERVE LOW — Harvest Biomass or build Oxygen/Bio-Domes.';
+                level = 'low';
+            } else if (energy.status === 'low') {
+                msg = 'WARNING: ENERGY RESERVE LOW — Build Solar Arrays or Crystal Reactors.';
+                level = 'low';
+            } else if (player.getCargoTotal() >= player.cargoCapacity) {
+                msg = 'ROVER CARGO FULL — Drive to Command Hub Deposit Point to unload.';
+                level = 'low';
+            }
+
+            if (msg) {
+                textEl.textContent = msg;
+                strip.className = `warning-strip ${level}`;
+            } else {
+                strip.className = 'warning-strip hidden';
+            }
+        }
+
         _updateMainResourceCard(key, res, decimals = 0, isPop = false) {
             const card = this.els[`hud-${key}-card`];
             const valEl = this.els[`hud-${key}-val`];
             const barEl = this.els[`hud-${key}-bar`];
             const rateEl = this.els[`hud-${key}-rate`];
+            const warnEl = this.els[`hud-${key}-warn`];
             if (!card || !valEl || !barEl || !rateEl) return;
 
             const cur = isPop ? res.current : Math.round(res.current);
@@ -519,6 +606,9 @@
             card.title = `Prod: +${res.productionRate.toFixed(2)}/s | Cons: -${res.consumptionRate.toFixed(2)}/s | Cap: ${max}`;
             card.classList.toggle('critical', res.status === 'critical');
             card.classList.toggle('low', res.status === 'low');
+            if (warnEl) {
+                warnEl.classList.toggle('hidden', res.status !== 'critical' && res.status !== 'low');
+            }
         }
 
         _updateInspector() {

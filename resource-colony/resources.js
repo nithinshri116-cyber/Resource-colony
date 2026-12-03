@@ -347,6 +347,7 @@
      */
     class CentralResourceSystem {
         constructor() {
+            this.onChange = null;
             this.reset();
         }
 
@@ -415,6 +416,7 @@
             } else if (type === 'crystal' && amount > 0) {
                 this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * 0.75);
             }
+            if (this.onChange) this.onChange();
         }
 
         canAfford(cost) {
@@ -430,6 +432,7 @@
             this.materials.ore -= cost.ore || 0;
             this.materials.crystal -= cost.crystal || 0;
             this.materials.biomass -= cost.biomass || 0;
+            if (this.onChange) this.onChange();
             return true;
         }
 

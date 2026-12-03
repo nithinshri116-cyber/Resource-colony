@@ -25,13 +25,14 @@
 
     <!-- IN-GAME HUD -->
     <div id="hud" class="hidden">
+        <div class="hud-header-stack">
         <!-- Top Telemetry Bar -->
         <header class="hud-top">
             <div class="hud-group main-resources-group">
                 <div id="hud-food-card" class="colony-res-card food" title="Food supports population survival">
                     <div class="cres-top">
-                        <span class="cres-label">🌾 FOOD</span>
-                        <span id="hud-food-val" class="cres-val">55/120</span>
+                        <span class="cres-label">🌾 FOOD <em id="hud-food-warn" class="warn-pip hidden">⚠</em></span>
+                        <span id="hud-food-val" class="cres-val">60/120</span>
                     </div>
                     <div class="bar-track thin"><div id="hud-food-bar" class="bar-fill food"></div></div>
                     <div id="hud-food-rate" class="cres-rate">+0.3/s</div>
@@ -39,8 +40,8 @@
 
                 <div id="hud-energy-card" class="colony-res-card energy" title="Energy supports colony operations">
                     <div class="cres-top">
-                        <span class="cres-label">⚡ ENERGY</span>
-                        <span id="hud-energy-val" class="cres-val">75/150</span>
+                        <span class="cres-label">⚡ ENERGY <em id="hud-energy-warn" class="warn-pip hidden">⚠</em></span>
+                        <span id="hud-energy-val" class="cres-val">80/150</span>
                     </div>
                     <div class="bar-track thin"><div id="hud-energy-bar" class="bar-fill energy"></div></div>
                     <div id="hud-energy-rate" class="cres-rate">+2.1/s</div>
@@ -48,11 +49,11 @@
 
                 <div id="hud-pop-card" class="colony-res-card pop" title="Population grows with Food &amp; Energy surplus">
                     <div class="cres-top">
-                        <span class="cres-label">👥 POP</span>
+                        <span class="cres-label">👥 POP <em id="hud-pop-warn" class="warn-pip hidden">⚠</em></span>
                         <span id="hud-pop-val" class="cres-val">6/12</span>
                     </div>
                     <div class="bar-track thin"><div id="hud-pop-bar" class="bar-fill pop"></div></div>
-                    <div id="hud-pop-rate" class="cres-rate">+0.2/s</div>
+                    <div id="hud-pop-rate" class="cres-rate">+0.1/s</div>
                 </div>
 
                 <div class="materials-compact">
@@ -82,21 +83,21 @@
             <div class="hud-group status-group">
                 <div class="bar-card">
                     <div class="bar-label">
-                        <span>SUIT HP</span>
+                        <span>🛡 SUIT HP</span>
                         <span id="hud-hp-text">120/120</span>
                     </div>
                     <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp"></div></div>
                 </div>
                 <div class="bar-card">
                     <div class="bar-label">
-                        <span>OXYGEN <em id="hud-o2-zone" class="zone-badge safe">O2 SAFE</em></span>
+                        <span>🫧 OXYGEN <em id="hud-o2-zone" class="zone-badge safe">O2 SAFE</em></span>
                         <span id="hud-o2-text">100%</span>
                     </div>
                     <div class="bar-track"><div id="hud-o2-bar" class="bar-fill o2"></div></div>
                 </div>
-                <div class="bar-card">
+                <div id="hud-hub-card" class="bar-card">
                     <div class="bar-label">
-                        <span>COMMAND HUB</span>
+                        <span>🏛 COLONY HP <em id="hud-hub-warn" class="warn-pip hidden">⚠</em></span>
                         <span id="hud-hub-text">900/900</span>
                     </div>
                     <div class="bar-track"><div id="hud-hub-bar" class="bar-fill hub"></div></div>
@@ -104,6 +105,17 @@
             </div>
 
             <div class="hud-group wave-group">
+                <div class="score-timer-card">
+                    <div class="st-row">
+                        <span class="st-label">★ SCORE</span>
+                        <strong id="hud-score">0</strong>
+                    </div>
+                    <div class="st-row">
+                        <span id="hud-timer-label" class="st-label">⏱ WAVE IN</span>
+                        <strong id="hud-timer">00:32</strong>
+                    </div>
+                </div>
+
                 <div class="wave-card">
                     <div class="wave-top">
                         <span id="hud-sector-name" class="sector-tag">Sector 1</span>
@@ -119,8 +131,21 @@
             </div>
         </header>
 
+        <!-- Sub-Header: Mission Objective & Persistent Resource Warning Strip -->
+        <div class="hud-subbar">
+            <div class="objective-pill">
+                <span class="obj-icon">🎯</span>
+                <span id="hud-objective">Objective: Repel 3 waves &amp; protect Command Hub</span>
+            </div>
+            <div id="hud-warning-strip" class="warning-strip hidden">
+                <span class="warn-strip-icon">⚠</span>
+                <span id="hud-warning-text">LOW RESOURCES</span>
+            </div>
+        </div>
+
         <!-- Toast Alert Banner -->
         <div id="toast-banner" class="toast-banner hidden"></div>
+        </div>
 
         <!-- Selected Building Inspector -->
         <aside id="inspector-panel" class="inspector-panel hidden">

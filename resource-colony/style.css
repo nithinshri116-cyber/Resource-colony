@@ -56,6 +56,12 @@ html, body {
     z-index: 10;
 }
 
+.hud-header-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
 .hud-top, .hud-bottom {
     display: flex;
     align-items: flex-start;
@@ -250,6 +256,90 @@ html, body {
 .cycle-tag {
     color: #fde047;
     font-weight: 700;
+}
+
+.score-timer-card {
+    padding: 6px 11px;
+    background: var(--panel-bg);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 112px;
+    font-variant-numeric: tabular-nums;
+}
+
+.st-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.72rem;
+}
+
+.st-label { color: var(--text-muted); font-weight: 700; }
+.st-row strong { color: #fde047; font-size: 0.82rem; }
+
+.warn-pip {
+    font-style: normal;
+    color: #fbbf24;
+    font-size: 0.72rem;
+    margin-left: 3px;
+    animation: pulseLed 0.9s infinite ease-in-out;
+}
+
+.bar-card.critical {
+    border-color: var(--accent-red);
+    background: rgba(127, 29, 29, 0.72);
+    animation: pulseWarn 1s infinite alternate;
+}
+
+.hud-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 6px;
+    flex-wrap: wrap;
+}
+
+.objective-pill {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    background: rgba(15, 23, 42, 0.82);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 600;
+    color: #e0f2fe;
+    backdrop-filter: blur(6px);
+}
+
+.warning-strip {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 14px;
+    border-radius: 999px;
+    font-size: 0.76rem;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    backdrop-filter: blur(6px);
+}
+.warning-strip.low {
+    background: rgba(120, 53, 15, 0.88);
+    border: 1px solid #f59e0b;
+    color: #fde68a;
+}
+.warning-strip.critical {
+    background: rgba(127, 29, 29, 0.92);
+    border: 1px solid #f43f5e;
+    color: #ffe4e6;
+    animation: pulseWarn 0.9s infinite alternate;
 }
 
 .icon-btn {
