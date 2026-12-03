@@ -161,6 +161,7 @@
             if (this.weaponCooldown > 0) this.weaponCooldown = Math.max(0, this.weaponCooldown - dt);
             if (this.invulnTimer > 0) this.invulnTimer = Math.max(0, this.invulnTimer - dt);
             if (this.hitFlash > 0) this.hitFlash = Math.max(0, this.hitFlash - dt);
+            if (this.mineTickTimer > 0) this.mineTickTimer = Math.max(0, this.mineTickTimer - dt);
 
             for (let i = this.tireTracks.length - 1; i >= 0; i--) {
                 this.tireTracks[i].life -= dt;
@@ -275,7 +276,7 @@
             const wantsRepairNow = wantsRepair || (primaryFire && ((hoverDamagedBld && Physics.dist(this.x, this.y, hoverDamagedBld.x, hoverDamagedBld.y) <= cfg.REPAIR_RANGE + hoverDamagedBld.radius) || false) && !enemyUnderCursor);
             if (wantsRepairNow && (hoverDamagedBld || nearestDamagedBld)) return;
 
-            const hoverNode = this._findNodeNear(aimX, aimY, 44, game.resources.nodes);
+            const hoverNode = this._findNodeNear(aimX, aimY, 56, game.resources.nodes);
             const nearestNode = this._findNodeNear(this.x, this.y, cfg.MINE_RANGE, game.resources.nodes);
             const mineTarget = (hoverNode && Physics.dist(this.x, this.y, hoverNode.x, hoverNode.y) <= cfg.MINE_RANGE + hoverNode.radius)
                 ? hoverNode
@@ -285,9 +286,8 @@
                 const nodeCfg = CONFIG.RESOURCES[mineTarget.type];
                 this.activeBeam = { type: 'mine', x2: mineTarget.x, y2: mineTarget.y, color: nodeCfg.color };
                 this._isMiningThisFrame = true;
-                this.mineTickTimer += dt;
-                if (this.mineTickTimer >= 0.22) {
-                    this.mineTickTimer = 0;
+                if (this.mineTickTimer <= 0) {
+                    this.mineTickTimer = 0.22;
                     const amt = cfg.MINE_RATE * suitMult * 0.22;
                     game.resources.harvestNode(mineTarget, amt, 'player', game, false);
                     game.audio.play('mine');

@@ -27,15 +27,15 @@
             startingResources: { ore: 80, crystal: 15, biomass: 15 },
             colonyConfig: {
                 initialPop: 6,
-                initialFood: 48,
-                initialEnergy: 58,
+                initialFood: 45,
+                initialEnergy: 54,
                 foodThreshold: 25,
                 energyThreshold: 30,
-                popGrowthRate: 0.10,
+                popGrowthRate: 0.035,
                 popDecayRate: 0.14,
                 consumptionRampSeconds: 25,
-                hubFoodProdScale: 0.35,
-                hubEnergyProdScale: 0.15
+                hubFoodProdScale: 0.55,
+                hubEnergyProdScale: 0.14
             },
             terrainTheme: {
                 groundA: '#0d1b2a',

@@ -407,10 +407,11 @@
 
             // Harvesting/depositing Biomass supplements Food; Crystal supplements Energy reserve
             if (type === 'biomass' && amount > 0) {
-                const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio || 1.35;
+                const ratio = RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio;
                 this.main.food.current = Math.min(this.main.food.max, this.main.food.current + amount * ratio);
             } else if (type === 'crystal' && amount > 0) {
-                this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * 1.35);
+                const eRatio = RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio;
+                this.main.energy.current = Math.min(this.main.energy.max, this.main.energy.current + amount * eRatio);
             }
             if (this.onChange) this.onChange();
         }

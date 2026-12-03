@@ -1036,17 +1036,14 @@ button {
 }
 
 .tutorial-tracker {
-    position: fixed;
-    left: 14px;
-    top: 118px;
-    width: 265px;
-    padding: 10px 12px;
+    width: fit-content;
+    max-width: 280px;
+    padding: 9px 12px;
     background: rgba(15, 23, 42, 0.86);
     border: 1px solid rgba(34, 211, 238, 0.4);
     border-radius: 10px;
     backdrop-filter: blur(8px);
     pointer-events: none;
-    z-index: 12;
 }
 
 .tut-header {

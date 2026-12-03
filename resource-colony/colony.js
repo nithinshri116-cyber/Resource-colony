@@ -394,7 +394,13 @@
                         if (type === 'crystal') game.tutorialState.depositedEnergy = true;
                     }
                     const cfg = RC.CONFIG.RESOURCES[type];
-                    parts.push(`+${Math.round(amt)} ${cfg.name.split(' ')[0]}`);
+                    if (type === 'biomass') {
+                        parts.push(`+${Math.round(amt * RC.CONFIG.COLONY_RESOURCES.food.biomassToFoodRatio)} Food`);
+                    } else if (type === 'crystal') {
+                        parts.push(`+${Math.round(amt * RC.CONFIG.COLONY_RESOURCES.energy.crystalToEnergyRatio)} Energy`);
+                    } else {
+                        parts.push(`+${Math.round(amt)} ${cfg.name.split(' ')[0]}`);
+                    }
                 }
             }
             if (depositedTotal > 0) {

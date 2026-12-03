@@ -52,11 +52,12 @@
             food: {
                 initial: 55,
                 perPopConsumption: 0.28, // Food consumed per colonist per second
-                biomassToFoodRatio: 1.25 // Collecting 1 Biomass also adds +1.25 Food
+                biomassToFoodRatio: 1.35 // Collecting/depositing 1 Biomass adds +1.35 Food
             },
             energy: {
                 initial: 75,
-                perPopConsumption: 0.22 // Life-support energy consumed per colonist per second
+                perPopConsumption: 0.22, // Life-support energy consumed per colonist per second
+                crystalToEnergyRatio: 1.35 // Depositing 1 Crystal adds +1.35 Energy
             },
             population: {
                 initial: 6,
