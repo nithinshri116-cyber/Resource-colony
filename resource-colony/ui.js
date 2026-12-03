@@ -1,0 +1,471 @@
+/**
+ * ui.js
+ * Manages HUD telemetry, build hotbar, inspector card, minimap, campaign menu,
+ * field manual, settings, pause, and victory/defeat modals.
+ */
+(() => {
+    const RC = (window.RC = window.RC || {});
+
+    class UIManager {
+        constructor(game) {
+            this.game = game;
+            this.els = {};
+            this.toastTimeout = null;
+            this._cacheElements();
+            this._bindEvents();
+            this.renderLevelSelect();
+            this.syncSettingsUI();
+        }
+
+        _cacheElements() {
+            const ids = [
+                'screen-menu', 'screen-gameover', 'screen-pause', 'modal-settings', 'modal-manual',
+                'level-grid', 'hud', 'hud-ore', 'hud-crystal', 'hud-biomass',
+                'hud-power', 'hud-power-pill', 'hud-hp-bar', 'hud-hp-text',
+                'hud-o2-bar', 'hud-o2-text', 'hud-o2-zone', 'hud-hub-bar', 'hud-hub-text',
+                'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
+                'btn-call-wave', 'btn-pause', 'btn-mute', 'btn-suit-upgrade', 'suit-upgrade-label',
+                'build-hotbar', 'inspector-panel', 'inspector-title', 'inspector-level',
+                'inspector-hp', 'inspector-desc', 'btn-upgrade-bld', 'btn-repair-bld', 'btn-demolish-bld',
+                'minimap-canvas', 'toast-banner', 'gameover-title', 'gameover-subtitle',
+                'gameover-stats', 'btn-next-level', 'btn-retry-level', 'btn-gameover-menu',
+                'btn-open-manual', 'btn-open-settings', 'btn-close-manual', 'btn-close-settings',
+                'btn-resume', 'btn-restart-pause', 'btn-quit-pause',
+                'setting-master', 'setting-sfx', 'setting-music', 'setting-shake', 'setting-grid',
+                'setting-difficulty', 'btn-reset-save'
+            ];
+            for (const id of ids) {
+                this.els[id] = document.getElementById(id);
+            }
+            this.minimapCtx = this.els['minimap-canvas'] ? this.els['minimap-canvas'].getContext('2d') : null;
+        }
+
+        _bindEvents() {
+            this.els['btn-pause'].addEventListener('click', () => this.game.togglePause());
+            this.els['btn-mute'].addEventListener('click', () => {
+                const s = this.game.storage.getSettings();
+                const next = s.masterVolume > 0 ? 0 : 0.7;
+                this.game.storage.updateSettings({ masterVolume: next });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+
+            this.els['btn-call-wave'].addEventListener('click', () => {
+                this.game.hazards.callWaveEarly(this.game);
+            });
+
+            this.els['btn-suit-upgrade'].addEventListener('click', () => {
+                this.game.player.upgradeSuit(this.game.colony, this.game);
+            });
+
+            this.els['btn-upgrade-bld'].addEventListener('click', () => {
+                const b = this.game.colony.getSelectedBuilding();
+                if (b) this.game.colony.upgradeBuilding(b, this.game);
+            });
+
+            this.els['btn-repair-bld'].addEventListener('click', () => {
+                const b = this.game.colony.getSelectedBuilding();
+                if (!b || b.hp >= b.maxHp) return;
+                const costOre = Math.max(4, Math.ceil((b.maxHp - b.hp) * 0.08));
+                if (this.game.colony.spend({ ore: costOre })) {
+                    b.hp = b.maxHp;
+                    this.game.resources.addFloatingText(b.x, b.y - 24, 'Repaired!', '#34d399');
+                    this.game.audio.play('build');
+                } else {
+                    this.game.audio.play('error');
+                    this.showToast(`Need ${costOre} Ore for instant field repair`, 'warning');
+                }
+            });
+
+            this.els['btn-demolish-bld'].addEventListener('click', () => {
+                const b = this.game.colony.getSelectedBuilding();
+                if (b) this.game.colony.demolishBuilding(b, this.game);
+            });
+
+            // Modals & Screens
+            this.els['btn-open-manual'].addEventListener('click', () => this.toggleModal('modal-manual', true));
+            this.els['btn-close-manual'].addEventListener('click', () => this.toggleModal('modal-manual', false));
+            this.els['btn-open-settings'].addEventListener('click', () => this.toggleModal('modal-settings', true));
+            this.els['btn-close-settings'].addEventListener('click', () => this.toggleModal('modal-settings', false));
+
+            this.els['btn-resume'].addEventListener('click', () => this.game.togglePause(false));
+            this.els['btn-restart-pause'].addEventListener('click', () => {
+                this.toggleModal('screen-pause', false);
+                this.game.startLevel(this.game.currentLevel.id);
+            });
+            this.els['btn-quit-pause'].addEventListener('click', () => this.game.returnToMenu());
+
+            this.els['btn-retry-level'].addEventListener('click', () => {
+                this.toggleModal('screen-gameover', false);
+                this.game.startLevel(this.game.currentLevel.id);
+            });
+            this.els['btn-next-level'].addEventListener('click', () => {
+                this.toggleModal('screen-gameover', false);
+                const nextId = Number(this.game.currentLevel.id) + 1;
+                if (nextId <= 5) this.game.startLevel(nextId);
+                else this.game.startLevel('endless');
+            });
+            this.els['btn-gameover-menu'].addEventListener('click', () => this.game.returnToMenu());
+
+            // Settings inputs
+            this.els['setting-master'].addEventListener('input', (e) => {
+                this.game.storage.updateSettings({ masterVolume: parseFloat(e.target.value) });
+                this.game.audio.syncVolumes();
+                this.syncSettingsUI();
+            });
+            this.els['setting-sfx'].addEventListener('input', (e) => {
+                this.game.storage.updateSettings({ sfxVolume: parseFloat(e.target.value) });
+                this.game.audio.syncVolumes();
+            });
+            this.els['setting-music'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ musicEnabled: e.target.checked });
+                this.game.audio.syncVolumes();
+            });
+            this.els['setting-shake'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ screenShake: e.target.checked });
+            });
+            this.els['setting-grid'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ showGrid: e.target.checked });
+            });
+            this.els['setting-difficulty'].addEventListener('change', (e) => {
+                this.game.storage.updateSettings({ difficulty: e.target.value });
+            });
+            this.els['btn-reset-save'].addEventListener('click', () => {
+                this.game.storage.resetAll();
+                this.renderLevelSelect();
+                this.syncSettingsUI();
+                this.showToast('Campaign progress & settings reset.', 'info');
+            });
+        }
+
+        syncSettingsUI() {
+            const s = this.game.storage.getSettings();
+            this.els['setting-master'].value = s.masterVolume;
+            this.els['setting-sfx'].value = s.sfxVolume;
+            this.els['setting-music'].checked = s.musicEnabled;
+            this.els['setting-shake'].checked = s.screenShake;
+            this.els['setting-grid'].checked = s.showGrid;
+            this.els['setting-difficulty'].value = s.difficulty;
+            this.els['btn-mute'].textContent = s.masterVolume > 0 ? '🔊' : '🔇';
+        }
+
+        toggleModal(id, show) {
+            const el = this.els[id];
+            if (!el) return;
+            el.classList.toggle('hidden', !show);
+        }
+
+        showMenu() {
+            this.renderLevelSelect();
+            this.els['screen-menu'].classList.remove('hidden');
+            this.els['hud'].classList.add('hidden');
+            this.els['screen-pause'].classList.add('hidden');
+            this.els['screen-gameover'].classList.add('hidden');
+        }
+
+        showGameHUD() {
+            this.els['screen-menu'].classList.add('hidden');
+            this.els['hud'].classList.remove('hidden');
+            this.els['screen-pause'].classList.add('hidden');
+            this.els['screen-gameover'].classList.add('hidden');
+            this.buildHotbar();
+        }
+
+        renderLevelSelect() {
+            const container = this.els['level-grid'];
+            if (!container) return;
+            container.innerHTML = '';
+            const levels = RC.LevelManager.getLevels();
+            const save = this.game.storage.data;
+
+            for (const lvl of levels) {
+                const unlocked = this.game.storage.isLevelUnlocked(lvl.id);
+                const record = save.completedLevels[String(lvl.id)];
+                const card = document.createElement('button');
+                card.className = `level-card ${unlocked ? '' : 'locked'}`;
+                card.disabled = !unlocked;
+
+                const badges = [];
+                if (lvl.hasStorms) badges.push('🌪 Storms');
+                if (lvl.hasMeteors) badges.push('☄ Meteors');
+                if (lvl.hasVents) badges.push('☣ Vents');
+                if (badges.length === 0) badges.push('☀ Standard');
+
+                let recordHtml = '';
+                if (lvl.id === 'endless') {
+                    recordHtml = save.endlessBest.wave > 0
+                        ? `<span class="record-tag">Best: Wave ${save.endlessBest.wave} (${save.endlessBest.score} pts)</span>`
+                        : '<span class="record-tag">Endless Survival</span>';
+                } else if (record) {
+                    const stars = '★'.repeat(record.stars) + '☆'.repeat(3 - record.stars);
+                    recordHtml = `<span class="stars">${stars}</span> <span class="record-tag">Best ${record.bestScore}</span>`;
+                } else {
+                    recordHtml = `<span class="record-tag">${lvl.waves} Waves</span>`;
+                }
+
+                card.innerHTML = `
+                    <div class="level-card-top">
+                        <span class="level-title">${lvl.name}</span>
+                        <span class="level-status">${unlocked ? (record ? 'CLEARED' : 'READY') : '🔒 LOCKED'}</span>
+                    </div>
+                    <p class="level-sub">${lvl.subtitle}</p>
+                    <div class="level-meta">
+                        <span class="hazard-tags">${badges.join(' · ')}</span>
+                        <div>${recordHtml}</div>
+                    </div>
+                `;
+
+                if (unlocked) {
+                    card.addEventListener('click', () => {
+                        this.game.audio.unlock();
+                        this.game.startLevel(lvl.id);
+                    });
+                }
+                container.appendChild(card);
+            }
+        }
+
+        buildHotbar() {
+            const bar = this.els['build-hotbar'];
+            bar.innerHTML = '';
+            const levelId = this.game.currentLevel ? this.game.currentLevel.id : 1;
+
+            for (const def of Object.values(RC.CONFIG.BUILDINGS)) {
+                if (!def.buildable) continue;
+                const locked = levelId !== 'endless' && def.unlockLevel > Number(levelId);
+                const btn = document.createElement('button');
+                btn.className = `hotbar-btn ${locked ? 'locked' : ''}`;
+                btn.dataset.buildType = def.id;
+                btn.title = `${def.name} (${def.hotkey}) — ${def.description}`;
+
+                const costParts = [];
+                if (def.cost.ore) costParts.push(`<span class="c-ore">◆${def.cost.ore}</span>`);
+                if (def.cost.crystal) costParts.push(`<span class="c-cry">❖${def.cost.crystal}</span>`);
+                if (def.cost.biomass) costParts.push(`<span class="c-bio">✦${def.cost.biomass}</span>`);
+
+                btn.innerHTML = `
+                    <span class="hotkey-badge">${def.hotkey}</span>
+                    <span class="bld-name">${def.name}</span>
+                    <span class="bld-cost">${locked ? `Sec ${def.unlockLevel}` : costParts.join(' ')}</span>
+                `;
+
+                if (!locked) {
+                    btn.addEventListener('click', () => {
+                        this.game.toggleBuildMode(def.id);
+                    });
+                }
+                bar.appendChild(btn);
+            }
+        }
+
+        showToast(message, tone = 'info') {
+            const el = this.els['toast-banner'];
+            if (!el) return;
+            el.textContent = message;
+            el.className = `toast-banner tone-${tone}`;
+            el.classList.remove('hidden');
+            clearTimeout(this.toastTimeout);
+            this.toastTimeout = setTimeout(() => {
+                el.classList.add('hidden');
+            }, 3400);
+        }
+
+        updateHUD() {
+            const { colony, player, hazards, currentLevel } = this.game;
+            if (!currentLevel) return;
+
+            this.els['hud-ore'].textContent = Math.floor(colony.inventory.ore);
+            this.els['hud-crystal'].textContent = Math.floor(colony.inventory.crystal);
+            this.els['hud-biomass'].textContent = Math.floor(colony.inventory.biomass);
+
+            // Power
+            this.els['hud-power'].textContent = `${colony.powerSupply} / ${colony.powerDemand}`;
+            this.els['hud-power-pill'].classList.toggle('danger', colony.isBrownout);
+
+            // Suit HP & O2
+            const hpPct = Math.round((player.hp / player.maxHp) * 100);
+            this.els['hud-hp-bar'].style.width = `${hpPct}%`;
+            this.els['hud-hp-text'].textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+
+            const o2Pct = Math.round((player.o2 / player.maxO2) * 100);
+            this.els['hud-o2-bar'].style.width = `${o2Pct}%`;
+            this.els['hud-o2-text'].textContent = `${Math.ceil(player.o2)}%`;
+            this.els['hud-o2-zone'].textContent = player.inOxygenZone ? 'O2 SAFE' : 'EXPOSED';
+            this.els['hud-o2-zone'].className = `zone-badge ${player.inOxygenZone ? 'safe' : 'warn'}`;
+
+            // Hub HP
+            const hub = colony.hub;
+            const hubPct = hub ? Math.max(0, Math.round((hub.hp / hub.maxHp) * 100)) : 0;
+            this.els['hud-hub-bar'].style.width = `${hubPct}%`;
+            this.els['hud-hub-text'].textContent = hub ? `${Math.ceil(hub.hp)}/${hub.maxHp}` : '0/0';
+
+            // Day / Night & Wave
+            this.els['hud-sector-name'].textContent = currentLevel.name;
+            this.els['hud-cycle-icon'].textContent = this.game.isNight ? '🌙' : '☀';
+            this.els['hud-cycle-label'].textContent = hazards.stormIntensity > 0.3
+                ? 'STORM'
+                : (this.game.isNight ? 'NIGHT' : 'DAY');
+
+            if (hazards.waveState === 'prep') {
+                const waveTotal = hazards.maxWaves === Infinity ? '∞' : hazards.maxWaves;
+                this.els['hud-wave-label'].textContent = `Next Wave ${hazards.waveNumber + 1}/${waveTotal} in ${Math.ceil(hazards.waveTimer)}s`;
+                this.els['btn-call-wave'].classList.remove('hidden');
+            } else if (hazards.waveState === 'active') {
+                const rem = hazards.enemies.length + hazards.spawnQueue.length;
+                const waveTotal = hazards.maxWaves === Infinity ? '∞' : hazards.maxWaves;
+                this.els['hud-wave-label'].textContent = `Wave ${hazards.waveNumber}/${waveTotal} · ${rem} Hostiles`;
+                this.els['btn-call-wave'].classList.add('hidden');
+            } else {
+                this.els['hud-wave-label'].textContent = 'Sector Secured!';
+                this.els['btn-call-wave'].classList.add('hidden');
+            }
+
+            // Suit Upgrade button
+            const suitCost = player.getSuitUpgradeCost();
+            if (suitCost) {
+                const canSuit = colony.canAfford(suitCost);
+                this.els['btn-suit-upgrade'].disabled = !canSuit;
+                this.els['suit-upgrade-label'].textContent = `Suit Lv.${player.suitLevel}→${player.suitLevel + 1} (◆${suitCost.ore} ❖${suitCost.crystal} ✦${suitCost.biomass})`;
+            } else {
+                this.els['btn-suit-upgrade'].disabled = true;
+                this.els['suit-upgrade-label'].textContent = 'Suit MAX (Lv.4)';
+            }
+
+            // Hotbar affordability & active selection
+            const buttons = this.els['build-hotbar'].querySelectorAll('.hotbar-btn');
+            buttons.forEach((btn) => {
+                const type = btn.dataset.buildType;
+                const def = RC.CONFIG.BUILDINGS[type];
+                const isSelected = this.game.buildMode === type;
+                btn.classList.toggle('active', isSelected);
+                if (!btn.classList.contains('locked')) {
+                    btn.classList.toggle('unaffordable', !colony.canAfford(def.cost));
+                }
+            });
+
+            // Inspector panel
+            this._updateInspector();
+
+            // Minimap
+            this._renderMinimap();
+        }
+
+        _updateInspector() {
+            const b = this.game.colony.getSelectedBuilding();
+            const panel = this.els['inspector-panel'];
+            if (!b) {
+                panel.classList.add('hidden');
+                return;
+            }
+            panel.classList.remove('hidden');
+            const def = RC.CONFIG.BUILDINGS[b.type];
+            this.els['inspector-title'].textContent = def.name;
+            this.els['inspector-level'].textContent = `Lv.${b.level}`;
+            this.els['inspector-hp'].textContent = `HP ${Math.ceil(b.hp)} / ${b.maxHp}`;
+            this.els['inspector-desc'].textContent = def.description;
+
+            const upgCost = this.game.colony.getUpgradeCost(b);
+            const upgBtn = this.els['btn-upgrade-bld'];
+            if (upgCost) {
+                upgBtn.disabled = !this.game.colony.canAfford(upgCost);
+                upgBtn.textContent = `Upgrade (◆${upgCost.ore}${upgCost.crystal ? ` ❖${upgCost.crystal}` : ''})`;
+                upgBtn.classList.remove('hidden');
+            } else {
+                upgBtn.disabled = true;
+                upgBtn.textContent = 'Max Level';
+            }
+
+            const repBtn = this.els['btn-repair-bld'];
+            repBtn.disabled = b.hp >= b.maxHp;
+
+            const demBtn = this.els['btn-demolish-bld'];
+            demBtn.classList.toggle('hidden', b.type === 'hub');
+        }
+
+        _renderMinimap() {
+            const ctx = this.minimapCtx;
+            if (!ctx) return;
+            const canvas = this.els['minimap-canvas'];
+            const w = canvas.width;
+            const h = canvas.height;
+            const sx = w / RC.CONFIG.WORLD.WIDTH;
+            const sy = h / RC.CONFIG.WORLD.HEIGHT;
+
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, w, h);
+
+            // Obstacles
+            ctx.fillStyle = '#334155';
+            for (const o of this.game.obstacles) {
+                ctx.beginPath();
+                ctx.arc(o.x * sx, o.y * sy, Math.max(2, o.radius * sx), 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Resources
+            for (const n of this.game.resources.nodes) {
+                ctx.fillStyle = RC.CONFIG.RESOURCES[n.type].color;
+                ctx.fillRect(n.x * sx - 1.5, n.y * sy - 1.5, 3, 3);
+            }
+
+            // Buildings
+            for (const b of this.game.colony.buildings) {
+                ctx.fillStyle = b.type === 'hub' ? '#38bdf8' : b.type === 'turret' || b.type === 'cryo' ? '#fbbf24' : '#22d3ee';
+                const sz = b.type === 'hub' ? 6 : 3.5;
+                ctx.fillRect(b.x * sx - sz / 2, b.y * sy - sz / 2, sz, sz);
+            }
+
+            // Enemies
+            ctx.fillStyle = '#f43f5e';
+            for (const e of this.game.hazards.enemies) {
+                ctx.beginPath();
+                ctx.arc(e.x * sx, e.y * sy, 2.5, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Player
+            ctx.fillStyle = '#ffffff';
+            ctx.beginPath();
+            ctx.arc(this.game.player.x * sx, this.game.player.y * sy, 3.2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Camera viewport rectangle
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+            ctx.lineWidth = 1;
+            ctx.strokeRect(
+                this.game.camera.x * sx,
+                this.game.camera.y * sy,
+                this.game.canvas.width * sx,
+                this.game.canvas.height * sy
+            );
+        }
+
+        showGameOver(victory, reason) {
+            const { hazards, currentLevel, score, kills, elapsedTime, colony } = this.game;
+            this.toggleModal('screen-gameover', true);
+            this.els['gameover-title'].textContent = victory ? 'SECTOR SECURED!' : 'COLONY LOST';
+            this.els['gameover-title'].className = victory ? 'victory-text' : 'defeat-text';
+            this.els['gameover-subtitle'].textContent = reason;
+
+            let stars = 0;
+            if (victory && colony.hub) {
+                const hubRatio = colony.hub.hp / colony.hub.maxHp;
+                stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
+            }
+
+            this.els['gameover-stats'].innerHTML = `
+                <div class="stat-box"><span>Waves Survived</span><strong>${hazards.waveNumber}</strong></div>
+                <div class="stat-box"><span>Score</span><strong>${score}</strong></div>
+                <div class="stat-box"><span>Hostiles Eliminated</span><strong>${kills}</strong></div>
+                <div class="stat-box"><span>Time Elapsed</span><strong>${Math.floor(elapsedTime)}s</strong></div>
+                ${victory ? `<div class="stat-box full"><span>Colony Rating</span><strong class="stars">${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</strong></div>` : ''}
+            `;
+
+            const showNext = victory && currentLevel.id !== 'endless' && Number(currentLevel.id) <= 5;
+            this.els['btn-next-level'].classList.toggle('hidden', !showNext);
+            this.els['btn-next-level'].textContent = Number(currentLevel.id) < 5 ? 'Next Sector →' : 'Play Endless →';
+        }
+    }
+
+    RC.UIManager = UIManager;
+})();

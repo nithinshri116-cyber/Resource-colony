@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Resource Colony — 2D Strategy Survival</title>
+    <link rel="icon" type="image/svg+xml" href="assets/images/colony-emblem.svg" />
+    <link rel="stylesheet" href="style.css" />
+
+    <!-- Modular ES6 Game Scripts (loaded with defer for 100% local file:// & HTTP compatibility) -->
+    <script defer src="config.js"></script>
+    <script defer src="storage.js"></script>
+    <script defer src="audio.js"></script>
+    <script defer src="physics.js"></script>
+    <script defer src="resources.js"></script>
+    <script defer src="colony.js"></script>
+    <script defer src="player.js"></script>
+    <script defer src="hazards.js"></script>
+    <script defer src="levels.js"></script>
+    <script defer src="ui.js"></script>
+    <script defer src="game.js"></script>
+</head>
+<body>
+    <canvas id="game-canvas"></canvas>
+
+    <!-- IN-GAME HUD -->
+    <div id="hud" class="hidden">
+        <!-- Top Telemetry Bar -->
+        <header class="hud-top">
+            <div class="hud-group resources-group">
+                <div class="res-pill ore" title="Iron Ore">
+                    <span class="res-icon">◆</span>
+                    <span id="hud-ore">0</span>
+                    <small>ORE</small>
+                </div>
+                <div class="res-pill crystal" title="Aether Crystal">
+                    <span class="res-icon">❖</span>
+                    <span id="hud-crystal">0</span>
+                    <small>CRYSTAL</small>
+                </div>
+                <div class="res-pill biomass" title="Alien Biomass">
+                    <span class="res-icon">✦</span>
+                    <span id="hud-biomass">0</span>
+                    <small>BIOMASS</small>
+                </div>
+                <div id="hud-power-pill" class="res-pill power" title="Colony Power Supply / Demand">
+                    <span class="res-icon">⚡</span>
+                    <span id="hud-power">0 / 0</span>
+                    <small>PWR</small>
+                </div>
+            </div>
+
+            <div class="hud-group status-group">
+                <div class="bar-card">
+                    <div class="bar-label">
+                        <span>SUIT HP</span>
+                        <span id="hud-hp-text">120/120</span>
+                    </div>
+                    <div class="bar-track"><div id="hud-hp-bar" class="bar-fill hp"></div></div>
+                </div>
+                <div class="bar-card">
+                    <div class="bar-label">
+                        <span>OXYGEN <em id="hud-o2-zone" class="zone-badge safe">O2 SAFE</em></span>
+                        <span id="hud-o2-text">100%</span>
+                    </div>
+                    <div class="bar-track"><div id="hud-o2-bar" class="bar-fill o2"></div></div>
+                </div>
+                <div class="bar-card">
+                    <div class="bar-label">
+                        <span>COMMAND HUB</span>
+                        <span id="hud-hub-text">900/900</span>
+                    </div>
+                    <div class="bar-track"><div id="hud-hub-bar" class="bar-fill hub"></div></div>
+                </div>
+            </div>
+
+            <div class="hud-group wave-group">
+                <div class="wave-card">
+                    <div class="wave-top">
+                        <span id="hud-sector-name" class="sector-tag">Sector 1</span>
+                        <span class="cycle-tag"><span id="hud-cycle-icon">☀</span> <span id="hud-cycle-label">DAY</span></span>
+                    </div>
+                    <div class="wave-bottom">
+                        <span id="hud-wave-label">Wave 1/3</span>
+                        <button id="btn-call-wave" class="btn-mini accent" title="Start next wave early for bonus Ore">Call Wave +Ore</button>
+                    </div>
+                </div>
+                <button id="btn-mute" class="icon-btn" title="Toggle Audio">🔊</button>
+                <button id="btn-pause" class="icon-btn" title="Pause (Esc)">⏸</button>
+            </div>
+        </header>
+
+        <!-- Toast Alert Banner -->
+        <div id="toast-banner" class="toast-banner hidden"></div>
+
+        <!-- Selected Building Inspector -->
+        <aside id="inspector-panel" class="inspector-panel hidden">
+            <div class="inspector-header">
+                <strong id="inspector-title">Structure</strong>
+                <span id="inspector-level" class="level-badge">Lv.1</span>
+            </div>
+            <div id="inspector-hp" class="inspector-hp">HP 100 / 100</div>
+            <p id="inspector-desc" class="inspector-desc"></p>
+            <div class="inspector-actions">
+                <button id="btn-upgrade-bld" class="btn-small primary">Upgrade</button>
+                <button id="btn-repair-bld" class="btn-small success">Repair</button>
+                <button id="btn-demolish-bld" class="btn-small danger">Salvage 50%</button>
+            </div>
+        </aside>
+
+        <!-- Bottom Build Bar + Suit Upgrade + Minimap -->
+        <footer class="hud-bottom">
+            <div class="hotbar-wrapper">
+                <div class="hotbar-controls-hint">
+                    <span><b>WASD</b> Move</span>
+                    <span><b>Space</b> Dash</span>
+                    <span><b>LMB / E</b> Mine &amp; Build</span>
+                    <span><b>RMB</b> Blaster / Cancel</span>
+                    <span><b>R</b> Repair</span>
+                </div>
+                <div class="hotbar-row">
+                    <div id="build-hotbar" class="build-hotbar"></div>
+                    <button id="btn-suit-upgrade" class="suit-upgrade-btn" title="Upgrade Exo-Suit (Hotkey: U)">
+                        <span class="hotkey-badge">U</span>
+                        <span id="suit-upgrade-label">Upgrade Suit</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="minimap-box">
+                <canvas id="minimap-canvas" width="186" height="124"></canvas>
+                <span class="minimap-label">SECTOR RADAR</span>
+            </div>
+        </footer>
+    </div>
+
+    <!-- MAIN MENU OVERLAY -->
+    <section id="screen-menu" class="overlay-screen menu-screen">
+        <div class="menu-backdrop" style="background-image: url('assets/images/planet-backdrop.svg');"></div>
+        <div class="menu-container">
+            <div class="menu-header">
+                <img src="assets/images/colony-emblem.svg" alt="Resource Colony Emblem" class="menu-emblem" />
+                <div>
+                    <h1>RESOURCE COLONY</h1>
+                    <p class="tagline">2D Exoplanet Strategy &amp; Survival</p>
+                </div>
+                <div class="menu-top-actions">
+                    <button id="btn-open-manual" class="btn-secondary">Field Manual</button>
+                    <button id="btn-open-settings" class="btn-secondary">Settings</button>
+                </div>
+            </div>
+
+            <div class="menu-section-title">Select Deployment Sector</div>
+            <div id="level-grid" class="level-grid"></div>
+        </div>
+    </section>
+
+    <!-- PAUSE OVERLAY -->
+    <section id="screen-pause" class="overlay-screen hidden">
+        <div class="modal-card compact">
+            <h2>SYSTEM PAUSED</h2>
+            <p class="modal-sub">Colony telemetry suspended.</p>
+            <div class="modal-stack">
+                <button id="btn-resume" class="btn-primary">Resume Command</button>
+                <button id="btn-restart-pause" class="btn-secondary">Restart Sector</button>
+                <button id="btn-quit-pause" class="btn-danger">Abort to Sector Select</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- VICTORY / GAME OVER OVERLAY -->
+    <section id="screen-gameover" class="overlay-screen hidden">
+        <div class="modal-card">
+            <h2 id="gameover-title">COLONY REPORT</h2>
+            <p id="gameover-subtitle" class="modal-sub"></p>
+            <div id="gameover-stats" class="stats-grid"></div>
+            <div class="modal-actions">
+                <button id="btn-next-level" class="btn-primary hidden">Next Sector →</button>
+                <button id="btn-retry-level" class="btn-secondary">Replay Sector</button>
+                <button id="btn-gameover-menu" class="btn-secondary">Sector Select</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- FIELD MANUAL MODAL -->
+    <section id="modal-manual" class="overlay-screen hidden">
+        <div class="modal-card wide">
+            <h2>PIONEER FIELD MANUAL</h2>
+            <div class="manual-grid">
+                <div>
+                    <h3>Controls</h3>
+                    <ul>
+                        <li><b>W A S D / Arrows</b> — Move Exo-Rover</li>
+                        <li><b>Space / Shift</b> — Jetpack Dash (grants brief evasion)</li>
+                        <li><b>Left Click / E</b> — Mine nearby resources or place selected building</li>
+                        <li><b>Right Click</b> — Fire Pulse Blaster (or cancel build placement)</li>
+                        <li><b>R</b> — Repair nearby damaged structure</li>
+                        <li><b>1 – 8</b> — Select structure blueprint; <b>U</b> — Upgrade Exo-Suit</li>
+                    </ul>
+                </div>
+                <div>
+                    <h3>Survival Strategy</h3>
+                    <ul>
+                        <li><b>Oxygen:</b> Leaving Command Hub or Oxygen Dome rings drains O2—faster at night or in dust storms!</li>
+                        <li><b>Power Grid:</b> Keep Power Supply ≥ Demand. Brownouts slow turrets, harvesters, and shrink O2 domes.</li>
+                        <li><b>Automation:</b> Build <i>Auto-Harvesters</i> early so drones gather Ore &amp; Crystal while you defend.</li>
+                        <li><b>Upgrades:</b> Click any structure to upgrade up to Lv.3, repair, or salvage for 50% Ore/Crystal.</li>
+                    </ul>
+                </div>
+            </div>
+            <div class="modal-actions">
+                <button id="btn-close-manual" class="btn-primary">Got It</button>
+            </div>
+        </div>
+    </section>
+
+    <!-- SETTINGS MODAL -->
+    <section id="modal-settings" class="overlay-screen hidden">
+        <div class="modal-card">
+            <h2>SETTINGS</h2>
+            <div class="settings-list">
+                <label class="setting-row">
+                    <span>Master Volume</span>
+                    <input id="setting-master" type="range" min="0" max="1" step="0.05" />
+                </label>
+                <label class="setting-row">
+                    <span>SFX Volume</span>
+                    <input id="setting-sfx" type="range" min="0" max="1" step="0.05" />
+                </label>
+                <label class="setting-row">
+                    <span>Ambient Synth Audio</span>
+                    <input id="setting-music" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                    <span>Screen Shake</span>
+                    <input id="setting-shake" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                    <span>Always Show Terrain Grid</span>
+                    <input id="setting-grid" type="checkbox" />
+                </label>
+                <label class="setting-row">
+                    <span>Difficulty</span>
+                    <select id="setting-difficulty">
+                        <option value="casual">Casual (0.75x Threat)</option>
+                        <option value="normal">Normal (Standard)</option>
+                        <option value="hard">Hardcore (1.3x Threat)</option>
+                    </select>
+                </label>
+            </div>
+            <div class="modal-actions space-between">
+                <button id="btn-reset-save" class="btn-danger">Reset Save Data</button>
+                <button id="btn-close-settings" class="btn-primary">Save &amp; Close</button>
+            </div>
+        </div>
+    </section>
+</body>
+</html>
