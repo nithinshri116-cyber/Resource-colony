@@ -42,8 +42,10 @@
                 'tut-step-1', 'tut-step-2', 'tut-step-3', 'tut-step-4',
                 'dual-target-tracker', 'dual-food-text', 'dual-food-bar', 'dual-energy-text', 'dual-energy-bar', 'dual-stability-text',
                 'weather-event-tracker', 'weather-state-badge', 'weather-next-text', 'weather-solar-val', 'weather-food-val', 'weather-vis-val', 'weather-events-text',
-                'expansion-tracker', 'exp-outpost-badge', 'exp-main-status', 'exp-main-stats', 'exp-outpost-status', 'exp-outpost-stats',
-                'exp-progress-pct', 'exp-progress-bar',
+                'expansion-tracker', 'exp-tracker-title', 'exp-outpost-badge', 'exp-weather-row', 'exp-weather-badge', 'exp-weather-summary',
+                'exp-deliveries-row', 'exp-deliv-food', 'exp-deliv-energy',
+                'exp-main-status', 'exp-main-stats', 'exp-outpost-status', 'exp-outpost-stats',
+                'exp-progress-label', 'exp-progress-pct', 'exp-progress-bar',
                 'btn-prio-food', 'btn-prio-energy', 'btn-prio-auto', 'btn-dir-to-outpost', 'btn-dir-to-main', 'btn-dir-auto',
                 'exp-shuttle-status', 'btn-dispatch-shuttle', 'exp-win-status',
                 'hud-cycle-icon', 'hud-cycle-label', 'hud-wave-label', 'hud-sector-name',
@@ -403,9 +405,20 @@
                         : '● UNLOCKED';
                 const statusClass = !unlocked ? 'locked' : record ? 'cleared' : 'unlocked';
 
+                const modeLabel = lvl.mode === 'ultimate_survival'
+                    ? `${lvl.durationSeconds || 150}s Final Crisis`
+                    : lvl.mode === 'expansion_outpost'
+                        ? '2-Zone Expansion'
+                        : lvl.mode === 'weather_survival'
+                            ? `${lvl.durationSeconds || 135}s Storm Crisis`
+                            : lvl.mode === 'dual_targets'
+                                ? 'Dual Targets'
+                                : lvl.mode === 'timed_survival'
+                                    ? `${lvl.durationSeconds || 90}s Tutorial`
+                                    : `${lvl.waves} Waves`;
                 const starsHtml = record
                     ? `<span class="stars">${'★'.repeat(record.stars)}${'☆'.repeat(3 - record.stars)}</span>`
-                    : `<span class="waves-tag">${lvl.waves} Waves</span>`;
+                    : `<span class="waves-tag">${modeLabel}</span>`;
 
                 const bestScoreText = record
                     ? `Best Score: <strong>${record.bestScore.toLocaleString()}</strong>`
@@ -530,9 +543,10 @@
             const isDual = currentLevel.mode === 'dual_targets';
             const isWeather = currentLevel.mode === 'weather_survival';
             const isExpansion = currentLevel.mode === 'expansion_outpost';
+            const isUltimate = currentLevel.mode === 'ultimate_survival';
             if (this.els['hud-timer'] && this.els['hud-timer-label']) {
-                if (isTimed || isWeather) {
-                    this.els['hud-timer-label'].textContent = isWeather ? '⏱ SURVIVE' : '⏱ MISSION';
+                if (isTimed || isWeather || isUltimate) {
+                    this.els['hud-timer-label'].textContent = isUltimate ? '⏱ FINAL' : (isWeather ? '⏱ SURVIVE' : '⏱ MISSION');
                     this.els['hud-timer'].textContent = this._formatClock(Math.ceil(this.game.missionTimer));
                 } else if (isExpansion) {
                     const holdReq = currentLevel.stabilityHoldSeconds || 20;
@@ -561,6 +575,12 @@
                     const req = currentLevel.minRequirements || { food: 45, energy: 50, population: 6 };
                     this.els['hud-objective'].textContent =
                         `Objective: Survive ${hazards.totalWeatherEvents} Events (${hazards.eventsSurvived}/${hazards.totalWeatherEvents}) & Hold Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population}`;
+                } else if (isUltimate) {
+                    const t = currentLevel.deliveryTargets || { food: 75, energy: 75 };
+                    const dp = this.game.deliveryProgress || { food: 0, energy: 0 };
+                    const outAct = colony.outpost && colony.outpost.activated;
+                    this.els['hud-objective'].textContent =
+                        `Final Crisis: Outpost ${outAct ? 'ACTIVE' : 'NEEDED'} · Deliv ${Math.min(t.food, Math.round(dp.food))}/${t.food}F ${Math.min(t.energy, Math.round(dp.energy))}/${t.energy}E · Events ${hazards.eventsSurvived}/${hazards.totalWeatherEvents} · Hold to 00:00`;
                 } else if (isExpansion) {
                     const outEst = colony.outpost && colony.outpost.established;
                     const outAct = colony.outpost && colony.outpost.activated;
@@ -583,17 +603,17 @@
             this._updateTutorialTracker(isTimed);
             this._updateDualTracker(isDual, currentLevel, resourceSystem);
             this._updateWeatherTracker(isWeather, currentLevel, resourceSystem, hazards);
-            this._updateExpansionTracker(isExpansion, currentLevel, resourceSystem, colony);
+            this._updateExpansionTracker(isExpansion || isUltimate, isUltimate, currentLevel, resourceSystem, colony, hazards);
 
             // Persistent Resource Warning Strip
             this._updateWarningStrip(resourceSystem, hubPct, player, currentLevel);
 
             // Day / Night & Wave
             this.els['hud-sector-name'].textContent = `Level ${currentLevel.levelNumber || currentLevel.id}: ${currentLevel.name}`;
-            if (isWeather && hazards.weatherState === 'extreme_weather') {
+            if ((isWeather || isUltimate) && hazards.weatherState === 'extreme_weather') {
                 this.els['hud-cycle-icon'].textContent = '⛈';
                 this.els['hud-cycle-label'].textContent = 'EXTREME';
-            } else if (isWeather && hazards.weatherState === 'sandstorm') {
+            } else if ((isWeather || isUltimate) && hazards.weatherState === 'sandstorm') {
                 this.els['hud-cycle-icon'].textContent = '🌪';
                 this.els['hud-cycle-label'].textContent = 'SANDSTORM';
             } else {
@@ -611,6 +631,9 @@
                 this.els['btn-call-wave'].classList.add('hidden');
             } else if (isWeather) {
                 this.els['hud-wave-label'].textContent = `Weather: ${hazards.weatherLabel}`;
+                this.els['btn-call-wave'].classList.add('hidden');
+            } else if (isUltimate) {
+                this.els['hud-wave-label'].textContent = `${hazards.weatherShortLabel || 'CLEAR'} · Shift ${Math.ceil(hazards.pathShiftTimer)}s`;
                 this.els['btn-call-wave'].classList.add('hidden');
             } else if (isExpansion) {
                 const prioLabel = colony.transport.priority === 'food' ? 'Food First' : colony.transport.priority === 'energy' ? 'Energy First' : 'Auto';
@@ -742,15 +765,59 @@
             this.els['weather-events-text'].className = `dual-stability ${reqMet ? 'ok' : 'warn'}`;
         }
 
-        _updateExpansionTracker(isExpansion, currentLevel, resourceSystem, colony) {
+        _updateExpansionTracker(showTracker, isUltimate, currentLevel, resourceSystem, colony, hazards) {
             const tracker = this.els['expansion-tracker'];
             if (!tracker) return;
-            tracker.classList.toggle('hidden', !isExpansion);
-            if (!isExpansion) return;
+            tracker.classList.toggle('hidden', !showTracker);
+            if (!showTracker) return;
 
             const { food, energy, population } = resourceSystem.main;
             const out = colony.outpost;
             const t = colony.transport;
+            const dp = this.game.deliveryProgress || { food: 0, energy: 0 };
+
+            if (this.els['exp-tracker-title']) {
+                this.els['exp-tracker-title'].textContent = isUltimate ? 'CRISIS OPS · BOTH ZONES' : 'TERRITORY & TRANSPORT';
+            }
+            if (this.els['exp-progress-label']) {
+                this.els['exp-progress-label'].textContent = isUltimate ? 'Crisis Readiness' : 'Expansion Progress';
+            }
+            if (this.els['exp-weather-row']) {
+                this.els['exp-weather-row'].classList.toggle('hidden', !isUltimate);
+                if (isUltimate && hazards) {
+                    const mod = hazards.weatherModifiers || { solarMult: 1, foodMult: 1 };
+                    const isWarn = (hazards.weatherState === 'clear' || hazards.weatherState === 'recovery') && hazards.weatherNextEventIn <= 10;
+                    const badgeClass = hazards.weatherState === 'extreme_weather'
+                        ? 'extreme'
+                        : hazards.weatherState === 'sandstorm'
+                            ? 'sandstorm'
+                            : isWarn ? 'warning' : hazards.weatherState === 'recovery' ? 'recovery' : 'clear';
+                    this.els['exp-weather-badge'].className = `weather-badge ${badgeClass}`;
+                    this.els['exp-weather-badge'].textContent = isWarn
+                        ? `IN ${Math.ceil(hazards.weatherNextEventIn)}S`
+                        : (hazards.weatherShortLabel || 'CLEAR');
+                    const solarPct = Math.round((this.game.isNight ? 0.3 : 1.0) * (mod.solarMult || 1) * 100);
+                    const foodPct = Math.round((mod.foodMult || 1) * 100);
+                    const nextTxt = hazards.weatherState === 'sandstorm' || hazards.weatherState === 'extreme_weather'
+                        ? `${Math.ceil(hazards.weatherPhaseRemaining)}s left`
+                        : hazards.weatherNextEventIn !== Infinity
+                            ? `Next ${Math.ceil(hazards.weatherNextEventIn)}s`
+                            : `Events ${hazards.eventsSurvived}/${hazards.totalWeatherEvents}`;
+                    this.els['exp-weather-summary'].textContent = `☀${solarPct}% · 🌾${foodPct}% · ${nextTxt}`;
+                }
+            }
+            if (this.els['exp-deliveries-row']) {
+                this.els['exp-deliveries-row'].classList.toggle('hidden', !isUltimate);
+                if (isUltimate) {
+                    const dtarg = currentLevel.deliveryTargets || { food: 75, energy: 75 };
+                    const fCur = Math.min(dtarg.food, Math.round(dp.food));
+                    const eCur = Math.min(dtarg.energy, Math.round(dp.energy));
+                    this.els['exp-deliv-food'].textContent = `🌾 Deliv ${fCur}/${dtarg.food}`;
+                    this.els['exp-deliv-food'].classList.toggle('done', dp.food >= dtarg.food);
+                    this.els['exp-deliv-energy'].textContent = `⚡ Deliv ${eCur}/${dtarg.energy}`;
+                    this.els['exp-deliv-energy'].classList.toggle('done', dp.energy >= dtarg.energy);
+                }
+            }
 
             this.els['exp-main-stats'].textContent =
                 `F ${Math.round(food.current)}/${food.max} · E ${Math.round(energy.current)}/${energy.max} · P ${population.current}`;
@@ -801,8 +868,10 @@
                         this.els['exp-outpost-status'].className = 'zone-pill ok';
                         this.els['exp-outpost-status'].textContent = 'STABLE';
                     }
-                    this.els['exp-outpost-badge'].className = `weather-badge ${holdDone > 0 ? 'recovery' : 'clear'}`;
-                    this.els['exp-outpost-badge'].textContent = holdDone > 0 ? `HOLD ${holdDone}/${holdReq}S` : 'ACTIVE';
+                    this.els['exp-outpost-badge'].className = `weather-badge ${(isUltimate ? (this.game.missionTimer <= 30) : holdDone > 0) ? 'recovery' : 'clear'}`;
+                    this.els['exp-outpost-badge'].textContent = isUltimate
+                        ? `⏱ ${this._formatClock(Math.ceil(this.game.missionTimer))}`
+                        : (holdDone > 0 ? `HOLD ${holdDone}/${holdReq}S` : 'ACTIVE');
                 }
             } else {
                 const cost = currentLevel.outpostCost || { ore: 40, crystal: 20 };
@@ -810,12 +879,28 @@
                 this.els['exp-outpost-status'].className = 'zone-pill warn';
                 this.els['exp-outpost-status'].textContent = 'UNBUILT';
                 this.els['exp-outpost-badge'].className = 'weather-badge warning';
-                this.els['exp-outpost-badge'].textContent = 'UNBUILT';
+                this.els['exp-outpost-badge'].textContent = isUltimate ? `⏱ ${this._formatClock(Math.ceil(this.game.missionTimer))}` : 'UNBUILT';
             }
 
-            // Expansion Progress Bar (0-100%: 20% establish, 25% activation supplies, 25% dual thresholds, 30% hold)
+            // Progress Bar (Level 4: establish + act + hold | Level 5: establish + act + deliveries + reserves)
             let progress = 0;
-            if (out && out.established) {
+            if (isUltimate) {
+                const dtarg = currentLevel.deliveryTargets || { food: 75, energy: 75 };
+                const delivRatio = 0.5 * (Math.min(1, dp.food / dtarg.food) + Math.min(1, dp.energy / dtarg.energy));
+                progress += 35 * delivRatio;
+                if (out && out.established) {
+                    progress += 15;
+                    const actRatio = out.activated
+                        ? 1
+                        : 0.5 * (Math.min(1, out.food / actReq.food) + Math.min(1, out.energy / actReq.energy));
+                    progress += 20 * actRatio;
+                    if (out.activated) {
+                        const mRatio = (Math.min(1, food.current / mReq.food) + Math.min(1, energy.current / mReq.energy) + Math.min(1, population.current / mReq.population)) / 3;
+                        const oRatio = (Math.min(1, out.food / oReq.food) + Math.min(1, out.energy / oReq.energy) + Math.min(1, out.pop / oReq.population)) / 3;
+                        progress += 30 * Math.min(1, (mRatio + oRatio) * 0.5);
+                    }
+                }
+            } else if (out && out.established) {
                 progress += 20;
                 const actRatio = out.activated
                     ? 1
@@ -854,14 +939,30 @@
             const bothOk = !!(out && out.established && out.activated &&
                 food.current >= mReq.food && energy.current >= mReq.energy && population.current >= mReq.population &&
                 out.food >= oReq.food && out.energy >= oReq.energy && out.pop >= oReq.population);
-            this.els['exp-win-status'].textContent = !out || !out.established
-                ? '1) Drive to East Pad to establish Outpost'
-                : !out.activated
-                    ? `2) Supply Outpost (F ${Math.round(out.food)}/${actReq.food}, E ${Math.round(out.energy)}/${actReq.energy}) to activate`
-                    : bothOk
-                        ? `✓ Both Zones Stabilized! Holding ${Math.floor(this.game.expansionHoldTimer)}/${holdReq}s`
-                        : `3) Stabilize Main (F≥${mReq.food},E≥${mReq.energy},P≥${mReq.population}) & Outpost (F≥${oReq.food},E≥${oReq.energy},P≥${oReq.population})`;
-            this.els['exp-win-status'].className = `dual-stability ${bothOk ? 'ok' : 'warn'}`;
+            if (isUltimate) {
+                const dtarg = currentLevel.deliveryTargets || { food: 75, energy: 75 };
+                const delivOk = dp.food >= dtarg.food && dp.energy >= dtarg.energy;
+                const allGood = bothOk && delivOk;
+                this.els['exp-win-status'].textContent = !out || !out.established
+                    ? `1) Establish East Outpost (◆${(currentLevel.outpostCost || {}).ore || 35} ❖${(currentLevel.outpostCost || {}).crystal || 20})`
+                    : !out.activated
+                        ? `2) Activate Outpost (F ${Math.round(out.food)}/${actReq.food}, E ${Math.round(out.energy)}/${actReq.energy})`
+                        : !delivOk
+                            ? `3) Complete Deliveries (F ${Math.round(dp.food)}/${dtarg.food}, E ${Math.round(dp.energy)}/${dtarg.energy})`
+                            : allGood
+                                ? `✓ All Targets Met! Survive until 00:00 (${Math.ceil(this.game.missionTimer)}s)`
+                                : `4) Hold Reserves: Main(≥${mReq.food}F/${mReq.energy}E/${mReq.population}P) & Outpost(≥${oReq.food}F/${oReq.energy}E/${oReq.population}P)`;
+                this.els['exp-win-status'].className = `dual-stability ${allGood ? 'ok' : 'warn'}`;
+            } else {
+                this.els['exp-win-status'].textContent = !out || !out.established
+                    ? '1) Drive to East Pad to establish Outpost'
+                    : !out.activated
+                        ? `2) Supply Outpost (F ${Math.round(out.food)}/${actReq.food}, E ${Math.round(out.energy)}/${actReq.energy}) to activate`
+                        : bothOk
+                            ? `✓ Both Zones Stabilized! Holding ${Math.floor(this.game.expansionHoldTimer)}/${holdReq}s`
+                            : `3) Stabilize Main (F≥${mReq.food},E≥${mReq.energy},P≥${mReq.population}) & Outpost (F≥${oReq.food},E≥${oReq.energy},P≥${oReq.population})`;
+                this.els['exp-win-status'].className = `dual-stability ${bothOk ? 'ok' : 'warn'}`;
+            }
         }
 
         _updateTutorialTracker(isTimed) {
@@ -908,17 +1009,17 @@
             } else if (population.status === 'critical') {
                 msg = 'CRITICAL: POPULATION DECLINING — Stabilize Food & Energy supplies!';
                 level = 'critical';
-            } else if (currentLevel && currentLevel.mode === 'expansion_outpost' && this.game.criticalShortageTimer > 1.5) {
+            } else if (currentLevel && (currentLevel.mode === 'expansion_outpost' || currentLevel.mode === 'ultimate_survival') && this.game.criticalShortageTimer > 1.5) {
                 const rem = Math.max(0, Math.ceil((currentLevel.criticalShortageLimit || 18) - this.game.criticalShortageTimer));
                 msg = `CRITICAL RESOURCE SHORTAGE — Collapse in ${rem}s! Dispatch Transport Shuttle (G) or deposit cargo!`;
                 level = 'critical';
-            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherState === 'extreme_weather') {
-                msg = 'EXTREME WEATHER: Solar -75% & Food -62%, low visibility — guard Colony Health & Energy!';
+            } else if (currentLevel && (currentLevel.mode === 'weather_survival' || currentLevel.mode === 'ultimate_survival') && this.game.hazards.weatherState === 'extreme_weather') {
+                msg = 'EXTREME WEATHER: Solar -70% & Crop output cut, low visibility — guard Colony Health & Energy!';
                 level = 'critical';
-            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherState === 'sandstorm') {
+            } else if (currentLevel && (currentLevel.mode === 'weather_survival' || currentLevel.mode === 'ultimate_survival') && this.game.hazards.weatherState === 'sandstorm') {
                 msg = 'SANDSTORM ACTIVE: Solar & Crop output reduced, limited visibility — protect stability!';
                 level = 'low';
-            } else if (currentLevel && currentLevel.mode === 'weather_survival' && this.game.hazards.weatherNextEventIn <= 6) {
+            } else if (currentLevel && (currentLevel.mode === 'weather_survival' || currentLevel.mode === 'ultimate_survival') && this.game.hazards.weatherNextEventIn <= 6) {
                 msg = `WEATHER ALERT: ${this.game.hazards.weatherNextEventLabel} in ${Math.ceil(this.game.hazards.weatherNextEventIn)}s — deposit cargo now!`;
                 level = 'low';
             } else if (currentLevel && (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'weather_survival') && this.game.missionTimer <= 30) {
@@ -927,6 +1028,9 @@
                     msg = `TIME RUNNING OUT: Reach Food ≥${req.food}, Energy ≥${req.energy}, Pop ≥${req.population} before 00:00!`;
                     level = 'low';
                 }
+            } else if (currentLevel && currentLevel.mode === 'ultimate_survival' && this.game.missionTimer <= 30) {
+                msg = `FINAL COUNTDOWN (${Math.ceil(this.game.missionTimer)}s): Secure deliveries, Outpost & both zone minimums before 00:00!`;
+                level = 'low';
             } else if (food.status === 'low') {
                 msg = 'WARNING: FOOD RESERVE LOW — Collect Food in West Zone & deposit at Base.';
                 level = 'low';
@@ -1036,13 +1140,19 @@
                 stars = hubRatio >= 0.75 ? 3 : hubRatio >= 0.4 ? 2 : 1;
             }
 
-            if (currentLevel.mode === 'timed_survival' || currentLevel.mode === 'dual_targets' || currentLevel.mode === 'weather_survival' || currentLevel.mode === 'expansion_outpost') {
+            if (['timed_survival', 'dual_targets', 'weather_survival', 'expansion_outpost', 'ultimate_survival'].includes(currentLevel.mode)) {
                 const { food, energy, population } = resourceSystem.main;
-                const extraRow = currentLevel.mode === 'weather_survival'
-                    ? `<div class="stat-box"><span>Events Survived</span><strong>${hazards.eventsSurvived} / ${hazards.totalWeatherEvents}</strong></div>`
-                    : currentLevel.mode === 'expansion_outpost' && colony.outpost
-                        ? `<div class="stat-box"><span>Outpost F / E / Pop</span><strong>${Math.round(colony.outpost.food)} / ${Math.round(colony.outpost.energy)} / ${colony.outpost.pop}</strong></div>`
-                        : '';
+                const dp = this.game.deliveryProgress || { food: 0, energy: 0 };
+                let extraRow = '';
+                if (currentLevel.mode === 'weather_survival') {
+                    extraRow = `<div class="stat-box"><span>Events Survived</span><strong>${hazards.eventsSurvived} / ${hazards.totalWeatherEvents}</strong></div>`;
+                } else if (currentLevel.mode === 'expansion_outpost' && colony.outpost) {
+                    extraRow = `<div class="stat-box"><span>Outpost F / E / Pop</span><strong>${Math.round(colony.outpost.food)} / ${Math.round(colony.outpost.energy)} / ${colony.outpost.pop}</strong></div>`;
+                } else if (currentLevel.mode === 'ultimate_survival') {
+                    const outText = colony.outpost ? `${Math.round(colony.outpost.food)} / ${Math.round(colony.outpost.energy)} / ${colony.outpost.pop}` : '0 / 0 / 0';
+                    extraRow = `<div class="stat-box"><span>Outpost F / E / Pop</span><strong>${outText}</strong></div>` +
+                        `<div class="stat-box"><span>Deliveries &amp; Storms</span><strong>${Math.round(dp.food)}F · ${Math.round(dp.energy)}E · ${hazards.eventsSurvived}/${hazards.totalWeatherEvents}</strong></div>`;
+                }
                 this.els['gameover-stats'].innerHTML = `
                     <div class="stat-box"><span>Final Food / Energy</span><strong>${Math.round(food.current)} / ${Math.round(energy.current)}</strong></div>
                     <div class="stat-box"><span>Final Population</span><strong>${population.current} / ${population.max}</strong></div>

@@ -48,17 +48,23 @@
             return hub;
         }
 
-        initOutpost(x, y) {
+        initOutpost(x, y, outpostBaseCap = null) {
             const outpost = this._createBuilding('outpost', x, y);
+            const baseF = (outpostBaseCap && outpostBaseCap.food) || 85;
+            const baseE = (outpostBaseCap && outpostBaseCap.energy) || 100;
+            const baseP = (outpostBaseCap && outpostBaseCap.pop) || 6;
             outpost.established = false;
             outpost.activated = false;
             outpost.food = 0;
-            outpost.foodMax = 85;
+            outpost.baseFoodMax = baseF;
+            outpost.foodMax = baseF;
             outpost.energy = 0;
-            outpost.energyMax = 100;
+            outpost.baseEnergyMax = baseE;
+            outpost.energyMax = baseE;
             outpost.pop = 0;
             outpost.popExact = 0;
-            outpost.popMax = 6;
+            outpost.basePopMax = baseP;
+            outpost.popMax = baseP;
             outpost.foodRate = 0;
             outpost.energyRate = 0;
             outpost.depositFlash = 0;
@@ -105,7 +111,8 @@
             game.score += 150;
             game.resources.spawnBurst(this.outpost.x, this.outpost.y, '#fbbf24', 20, 145, 4);
             game.resources.addFloatingText(this.outpost.x, this.outpost.y - 48, 'OUTPOST FRAME BUILT!', '#fde047');
-            game.ui.showToast('🛰 Secondary Outpost frame built! Deliver/transport ≥25 Food & ≥30 Energy to activate it!', 'info');
+            const actReq = (game.currentLevel && game.currentLevel.activationReq) || { food: 25, energy: 30 };
+            game.ui.showToast(`🛰 Secondary Outpost frame built! Deliver/transport ≥${actReq.food} Food & ≥${actReq.energy} Energy to activate it!`, 'info');
             game.audio.play('build');
             return true;
         }
@@ -484,12 +491,12 @@
             if (this.outpost.established) {
                 const { BUILDINGS, COLONY_RESOURCES } = RC.CONFIG;
                 const lvBonus = this.outpost.level - 1;
-                let eastFoodMax = 85 + lvBonus * 40;
+                let eastFoodMax = (this.outpost.baseFoodMax || 85) + lvBonus * 40;
                 let eastFoodProd = 0; // Zero passive generation until player builds generators
-                let eastEnergyMax = 100 + lvBonus * 45;
+                let eastEnergyMax = (this.outpost.baseEnergyMax || 100) + lvBonus * 45;
                 let eastEnergyProd = 0;
                 let eastEnergyCons = 0;
-                let eastPopMax = 6 + lvBonus * 3;
+                let eastPopMax = (this.outpost.basePopMax || 6) + lvBonus * 3;
 
                 const wMod = (game.hazards && game.hazards.weatherModifiers) || { solarMult: 1, foodMult: 1, energyConsMult: 1 };
                 const solarMult = typeof wMod.solarMult === 'number' ? wMod.solarMult : 1.0;
@@ -738,6 +745,7 @@
                         this.outpost.food = Math.min(this.outpost.foodMax, this.outpost.food + fg);
                         player.cargo.biomass = Math.max(0, player.cargo.biomass - usedBio);
                         depositedAny += usedBio;
+                        if (game.deliveryProgress) game.deliveryProgress.food += fg;
                         parts.push(`+${Math.round(fg)} Food`);
                     } else {
                         game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Food Full! Upgrade!', '#fbbf24');
@@ -751,6 +759,7 @@
                         this.outpost.energy = Math.min(this.outpost.energyMax, this.outpost.energy + eg);
                         player.cargo.crystal = Math.max(0, player.cargo.crystal - usedCry);
                         depositedAny += usedCry;
+                        if (game.deliveryProgress) game.deliveryProgress.energy += eg;
                         parts.push(`+${Math.round(eg)} Energy`);
                     } else {
                         game.resources.addFloatingText(this.outpost.x, this.outpost.y - 54, 'Outpost Energy Full! Upgrade!', '#fbbf24');
@@ -965,9 +974,10 @@
 
                 if (this.outpost) {
                     const { food, energy } = this.resourceSystem.main;
+                    const mMin = (game.currentLevel && game.currentLevel.mainMin) || { food: 35, energy: 40 };
                     const mainState = food.current <= 0.1 || energy.current <= 0.1
                         ? { lbl: 'CRITICAL', col: '#fda4af' }
-                        : (food.current < 35 || energy.current < 40)
+                        : (food.current < mMin.food || energy.current < mMin.energy)
                             ? { lbl: 'LOW SUPPLY', col: '#fcd34d' }
                             : { lbl: 'STABLE', col: '#6ee7b7' };
                     ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';
@@ -1006,11 +1016,14 @@
                     : !this.outpost.activated
                         ? '#7dd3fc'
                         : hasCargo ? '#6ee7b7' : 'rgba(110, 231, 183, 0.78)';
+                const oCost = (game.currentLevel && game.currentLevel.outpostCost) || { ore: 40, crystal: 20 };
+                const oAct = (game.currentLevel && game.currentLevel.activationReq) || { food: 25, energy: 30 };
+                const oMin = (game.currentLevel && game.currentLevel.outpostMin) || { food: 35, energy: 40 };
                 ctx.fillText(
                     !this.outpost.established
-                        ? '▶ DRIVE HERE TO ESTABLISH (◆40 ❖20) ◀'
+                        ? `▶ DRIVE HERE TO ESTABLISH (◆${oCost.ore} ❖${oCost.crystal}) ◀`
                         : !this.outpost.activated
-                            ? `SUPPLY F ${Math.round(this.outpost.food)}/25 · E ${Math.round(this.outpost.energy)}/30 TO ACTIVATE`
+                            ? `SUPPLY F ${Math.round(this.outpost.food)}/${oAct.food} · E ${Math.round(this.outpost.energy)}/${oAct.energy} TO ACTIVATE`
                             : hasCargo
                                 ? '▼ OUTPOST STORAGE DEPOSIT ▼'
                                 : 'OUTPOST STORAGE RING',
@@ -1024,7 +1037,7 @@
                         ? { lbl: 'DORMANT', col: '#7dd3fc' }
                         : (this.outpost.food <= 0.1 || this.outpost.energy <= 0.1)
                             ? { lbl: 'CRITICAL', col: '#fda4af' }
-                            : (this.outpost.food < 35 || this.outpost.energy < 40)
+                            : (this.outpost.food < oMin.food || this.outpost.energy < oMin.energy)
                                 ? { lbl: 'LOW SUPPLY', col: '#fcd34d' }
                                 : { lbl: 'STABLE', col: '#6ee7b7' };
                 ctx.font = '800 9.5px "Segoe UI", system-ui, sans-serif';

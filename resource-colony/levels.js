@@ -192,34 +192,62 @@
             id: 5,
             levelNumber: 5,
             name: 'Ultimate Colony Survival',
-            difficulty: 'Extreme',
-            difficultyTier: 'extreme',
-            subtitle: 'Final stand against the Hive Dreadnought',
-            description: 'All planetary hazards converge. Hold the Colony Base through 6 escalating waves and defeat the Hive Dreadnought.',
-            waves: 6,
-            firstWaveDelay: 26,
+            difficulty: 'Very Hard',
+            difficultyTier: 'very-hard',
+            mode: 'ultimate_survival',
+            durationSeconds: 150,
+            noWaves: true,
+            hasDynamicHazards: true,
             hasStorms: true,
-            hasMeteors: true,
-            hasVents: true,
-            startingResources: { ore: 160, crystal: 70, biomass: 45 },
+            hasScheduledWeather: true,
+            hasMeteors: false,
+            hasVents: false,
+            o2DrainScale: 0.85,
+            outpostCost: { ore: 35, crystal: 20 },
+            activationReq: { food: 25, energy: 25 },
+            deliveryTargets: { food: 75, energy: 75 },
+            mainMin: { food: 35, energy: 40, population: 5 },
+            outpostMin: { food: 30, energy: 35, population: 3 },
+            criticalShortageLimit: 20,
+            outpostBaseCap: { food: 65, energy: 75, pop: 5 },
+            subtitle: 'Two zones, tight storage, hazards & storms — survive the final countdown',
+            description: 'Keep the entire dual-zone colony alive through dynamic hazards, scheduled superstorms, tight storage caps, and high resource demand until 00:00.',
+            waves: 0,
+            firstWaveDelay: 999,
+            weatherSchedule: [
+                { start: 0, end: 22, state: 'clear', label: 'Crisis Prep Window', shortLabel: 'CLEAR', solarMult: 1.0, foodMult: 1.0, visibilityDim: 0.0, energyConsMult: 1.0, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: false },
+                { start: 22, end: 46, state: 'sandstorm', label: 'Sandstorm Front', shortLabel: 'SANDSTORM', solarMult: 0.48, foodMult: 0.62, visibilityDim: 0.42, energyConsMult: 1.16, stormTarget: 0.72, wearRate: 0.0, isEvent: true, isRecovery: false },
+                { start: 46, end: 64, state: 'recovery', label: 'Recovery Window', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 64, end: 90, state: 'extreme_weather', label: 'Extreme Weather Crisis', shortLabel: 'EXTREME', solarMult: 0.30, foodMult: 0.45, visibilityDim: 0.62, energyConsMult: 1.28, stormTarget: 1.0, wearRate: 0.45, isEvent: true, isRecovery: false },
+                { start: 90, end: 110, state: 'recovery', label: 'Post-Storm Recovery', shortLabel: 'RECOVERY', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.92, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true },
+                { start: 110, end: 136, state: 'extreme_weather', label: 'Final Superstorm Surge', shortLabel: 'EXTREME', solarMult: 0.34, foodMult: 0.48, visibilityDim: 0.58, energyConsMult: 1.24, stormTarget: 0.94, wearRate: 0.35, isEvent: true, isRecovery: false },
+                { start: 136, end: 150, state: 'recovery', label: 'Final Survival Hold', shortLabel: 'FINAL HOLD', solarMult: 1.15, foodMult: 1.15, visibilityDim: 0.0, energyConsMult: 0.94, stormTarget: 0.0, wearRate: 0.0, isEvent: false, isRecovery: true }
+            ],
+            startingResources: { ore: 100, crystal: 40, biomass: 28 },
             colonyConfig: {
-                initialPop: 8,
-                initialFood: 60,
-                initialEnergy: 80,
-                foodThreshold: 24,
-                energyThreshold: 24,
-                popGrowthRate: 0.08,
-                popDecayRate: 0.24
+                initialPop: 6,
+                initialFood: 56,
+                initialEnergy: 68,
+                foodThreshold: 26,
+                energyThreshold: 32,
+                popGrowthRate: 0.055,
+                popDecayRate: 0.16,
+                foodConsScale: 1.24,
+                energyConsScale: 1.24,
+                storageCapScale: 0.7,
+                hubFoodProdScale: 0.52,
+                hubEnergyProdScale: 0.28
             },
             terrainTheme: {
-                groundA: '#0b0f19',
-                groundB: '#111827',
-                rockFill: '#1f2937',
-                rockStroke: '#6366f1',
-                crater: 'rgba(3, 7, 18, 0.55)'
+                groundA: '#0b0f1a',
+                groundB: '#161b2e',
+                rockFill: '#242c44',
+                rockStroke: '#818cf8',
+                crater: 'rgba(6, 8, 18, 0.58)',
+                fissures: true
             },
-            nodeCounts: { ore: 18, crystal: 14, biomass: 12 },
-            obstacleCount: 20
+            nodeCounts: { ore: 6, crystal: 7, biomass: 7 },
+            obstacleCount: 8
         }
     ];
 
@@ -435,8 +463,9 @@
                 return { hubX, hubY, obstacles, craters, fissures, zones };
             }
 
-            // Level 4: Two connected colony zones (West Main Base + East Secondary Outpost) & Transport Paths
-            if (levelConfig.mode === 'expansion_outpost') {
+            // Level 4 & Level 5: Two connected colony zones (West Main Base + East Secondary Outpost) & Transport Paths
+            if (levelConfig.mode === 'expansion_outpost' || levelConfig.mode === 'ultimate_survival') {
+                const isUltimate = levelConfig.mode === 'ultimate_survival';
                 const leftHubX = 255;
                 const leftHubY = 360;
                 const outpostX = WIDTH - 255;
@@ -567,7 +596,14 @@
                     this._makeRockObstacle(810, 360, 26)
                 ];
 
-                return { hubX: leftHubX, hubY: leftHubY, outpostX, outpostY, obstacles, craters, transportPaths, zones };
+                const fissures = isUltimate ? [
+                    [{ x: 545, y: 120 }, { x: 590, y: 175 }, { x: 640, y: 155 }],
+                    [{ x: 640, y: 555 }, { x: 690, y: 535 }, { x: 735, y: 595 }],
+                    [{ x: 430, y: 310 }, { x: 485, y: 350 }, { x: 450, y: 405 }],
+                    [{ x: WIDTH - 430, y: 405 }, { x: WIDTH - 485, y: 365 }, { x: WIDTH - 450, y: 310 }]
+                ] : [];
+
+                return { hubX: leftHubX, hubY: leftHubY, outpostX, outpostY, obstacles, craters, fissures, transportPaths, zones };
             }
 
             // Clearly separated single-screen landscape zones for Levels 2-5
@@ -763,25 +799,32 @@
                 return;
             }
 
-            if (levelConfig.mode === 'expansion_outpost') {
+            if (levelConfig.mode === 'expansion_outpost' || levelConfig.mode === 'ultimate_survival') {
                 const bioW = zones.resources.find((z) => z.id === 'west_bio_nw');
                 const oreW = zones.resources.find((z) => z.id === 'west_ore_sw');
                 const cryW = zones.resources.find((z) => z.id === 'west_cry_mid');
                 const cryE = zones.resources.find((z) => z.id === 'east_cry_ne');
                 const bioE = zones.resources.find((z) => z.id === 'east_bio_se');
                 const oreE = zones.resources.find((z) => z.id === 'east_ore_mid');
+                const amtScale = levelConfig.mode === 'ultimate_survival' ? 1.15 : 1.0;
 
-                resourceMgr.spawnNode('biomass', bioW.x - 32, bioW.y - 18, 135);
-                resourceMgr.spawnNode('biomass', bioW.x + 34, bioW.y + 18, 135);
-                resourceMgr.spawnNode('ore', oreW.x - 32, oreW.y - 16, 140);
-                resourceMgr.spawnNode('ore', oreW.x + 34, oreW.y + 18, 140);
-                resourceMgr.spawnNode('crystal', cryW.x, cryW.y, 115);
+                resourceMgr.spawnNode('biomass', bioW.x - 32, bioW.y - 18, Math.round(135 * amtScale));
+                resourceMgr.spawnNode('biomass', bioW.x + 34, bioW.y + 18, Math.round(135 * amtScale));
+                resourceMgr.spawnNode('ore', oreW.x - 32, oreW.y - 16, Math.round(140 * amtScale));
+                resourceMgr.spawnNode('ore', oreW.x + 34, oreW.y + 18, Math.round(140 * amtScale));
+                resourceMgr.spawnNode('crystal', cryW.x, cryW.y, Math.round(115 * amtScale));
 
-                resourceMgr.spawnNode('crystal', cryE.x - 32, cryE.y - 18, 140);
-                resourceMgr.spawnNode('crystal', cryE.x + 34, cryE.y + 18, 140);
-                resourceMgr.spawnNode('biomass', bioE.x - 32, bioE.y - 18, 130);
-                resourceMgr.spawnNode('biomass', bioE.x + 34, bioE.y + 18, 130);
-                resourceMgr.spawnNode('ore', oreE.x, oreE.y, 125);
+                resourceMgr.spawnNode('crystal', cryE.x - 32, cryE.y - 18, Math.round(140 * amtScale));
+                resourceMgr.spawnNode('crystal', cryE.x + 34, cryE.y + 18, Math.round(140 * amtScale));
+                resourceMgr.spawnNode('biomass', bioE.x - 32, bioE.y - 18, Math.round(130 * amtScale));
+                resourceMgr.spawnNode('biomass', bioE.x + 34, bioE.y + 18, Math.round(130 * amtScale));
+                resourceMgr.spawnNode('ore', oreE.x, oreE.y, Math.round(125 * amtScale));
+
+                if (levelConfig.mode === 'ultimate_survival') {
+                    // Rich rapid-response rim deposits near both territories so player can handle early crunch
+                    resourceMgr.spawnNode('biomass', hubX - 155, hubY - 12, 130);
+                    resourceMgr.spawnNode('crystal', WIDTH - hubX + 155, hubY + 12, 130);
+                }
                 return;
             }
 

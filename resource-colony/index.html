@@ -184,11 +184,19 @@
             <div id="weather-events-text" class="dual-stability warn">Events: 0/3 · Hold F≥45, E≥50, P≥6</div>
         </aside>
 
-        <!-- Level 4 Expansion Outpost & Inter-Zone Transport HUD -->
+        <!-- Level 4 Expansion Outpost & Level 5 Ultimate Crisis HUD -->
         <aside id="expansion-tracker" class="tutorial-tracker expansion-tracker hidden">
             <div class="weather-head-row">
-                <span class="tut-header">TERRITORY &amp; TRANSPORT</span>
+                <span id="exp-tracker-title" class="tut-header">TERRITORY &amp; TRANSPORT</span>
                 <span id="exp-outpost-badge" class="weather-badge warning">UNBUILT</span>
+            </div>
+            <div id="exp-weather-row" class="exp-crisis-strip hidden">
+                <span id="exp-weather-badge" class="weather-badge clear">CLEAR</span>
+                <span id="exp-weather-summary" class="exp-crisis-text">Solar 100% · Crop 100% · Storm 22s</span>
+            </div>
+            <div id="exp-deliveries-row" class="exp-deliveries-strip hidden">
+                <span id="exp-deliv-food" class="exp-deliv-pill food">🌾 Deliv 0/75</span>
+                <span id="exp-deliv-energy" class="exp-deliv-pill energy">⚡ Deliv 0/75</span>
             </div>
             <div class="exp-zones-grid">
                 <div class="exp-zone-box">
@@ -208,7 +216,7 @@
             </div>
             <div class="exp-progress-wrap">
                 <div class="dual-row">
-                    <span>Expansion Progress</span>
+                    <span id="exp-progress-label">Expansion Progress</span>
                     <strong id="exp-progress-pct">0%</strong>
                 </div>
                 <div class="bar-track thin"><div id="exp-progress-bar" class="bar-fill food"></div></div>

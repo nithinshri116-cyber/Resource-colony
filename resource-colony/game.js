@@ -160,7 +160,8 @@
                     this.player.upgradeSuit(this.colony, this);
                 }
 
-                if (e.code === 'KeyT' && this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                const isDualMode = this.currentLevel && (this.currentLevel.mode === 'expansion_outpost' || this.currentLevel.mode === 'ultimate_survival');
+                if (e.code === 'KeyT' && isDualMode) {
                     const order = ['food', 'energy', 'auto'];
                     const next = order[(order.indexOf(this.colony.transport.priority) + 1) % order.length];
                     this.colony.setTransportPriority(next);
@@ -169,7 +170,7 @@
                     this.ui.updateHUD();
                 }
 
-                if (e.code === 'KeyG' && this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+                if (e.code === 'KeyG' && isDualMode) {
                     this.colony.dispatchTransportShuttle(this, true);
                 }
 
@@ -339,7 +340,7 @@
             this.colony.reset(levelConfig.startingResources, levelConfig.colonyConfig);
             this.colony.initHub(world.hubX, world.hubY);
             if (world.outpostX && world.outpostY) {
-                this.colony.initOutpost(world.outpostX, world.outpostY);
+                this.colony.initOutpost(world.outpostX, world.outpostY, levelConfig.outpostBaseCap || null);
             }
 
             this.player.reset(world.hubX, world.hubY + 86);
@@ -461,10 +462,10 @@
 
         updateTimers(dt) {
             this.elapsedTime += dt;
-            if (this.currentLevel && (this.currentLevel.mode === 'timed_survival' || this.currentLevel.mode === 'weather_survival')) {
+            if (this.currentLevel && (this.currentLevel.mode === 'timed_survival' || this.currentLevel.mode === 'weather_survival' || this.currentLevel.mode === 'ultimate_survival')) {
                 this.missionTimer = Math.max(0, this.missionTimer - dt);
             }
-            if (this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {
+            if (this.currentLevel && (this.currentLevel.mode === 'expansion_outpost' || this.currentLevel.mode === 'ultimate_survival')) {
                 const { food, energy, population } = this.resourceSystem.main;
                 const out = this.colony.outpost;
                 const mainCrit = food.current <= 0.1 || energy.current <= 0.1;
@@ -564,6 +565,40 @@
             }
             if (this.colony.outpost && this.colony.outpost.activated && this.colony.outpost.pop <= 0) {
                 this._finishGame(false, 'Secondary Outpost population reached zero from resource depletion.');
+                return;
+            }
+            if (this.currentLevel && this.currentLevel.mode === 'ultimate_survival') {
+                const limit = this.currentLevel.criticalShortageLimit || 16;
+                if (this.criticalShortageTimer >= limit) {
+                    this._finishGame(false, 'Critical resource shortage collapsed dual-zone survival operations!');
+                    return;
+                }
+                if (this.missionTimer <= 0) {
+                    this.hazards.finalizeWeatherSchedule();
+                    const { food, energy, population } = this.resourceSystem.main;
+                    const out = this.colony.outpost;
+                    const t = this.currentLevel.deliveryTargets || { food: 75, energy: 75 };
+                    const mReq = this.currentLevel.mainMin || { food: 35, energy: 40, population: 5 };
+                    const oReq = this.currentLevel.outpostMin || { food: 30, energy: 35, population: 3 };
+
+                    const outReady = !!(out && out.established && out.activated);
+                    const targetsMet = this.deliveryProgress.food >= t.food && this.deliveryProgress.energy >= t.energy;
+                    const mainOk = food.current >= mReq.food && energy.current >= mReq.energy && population.current >= mReq.population;
+                    const outOk = outReady && out.food >= oReq.food && out.energy >= oReq.energy && out.pop >= oReq.population;
+                    const eventsOk = this.hazards.eventsSurvived >= this.hazards.totalWeatherEvents;
+
+                    if (outReady && targetsMet && mainOk && outOk && eventsOk) {
+                        this.score += Math.round((food.current + out.food) * 4 + (energy.current + out.energy) * 3 + (population.current + out.pop) * 55 + this.hazards.eventsSurvived * 150);
+                        this._finishGame(true, `Ultimate Colony Survival complete! Delivered ${t.food} Food & ${t.energy} Energy, survived ${this.hazards.eventsSurvived} storms, and kept both zones alive until 00:00!`);
+                    } else {
+                        const misses = [];
+                        if (!outReady) misses.push('Secondary Outpost not activated');
+                        if (!targetsMet) misses.push(`Deliveries ${Math.round(this.deliveryProgress.food)}/${t.food} F, ${Math.round(this.deliveryProgress.energy)}/${t.energy} E`);
+                        if (!mainOk) misses.push(`Main Zone below min (F≥${mReq.food}, E≥${mReq.energy}, P≥${mReq.population})`);
+                        if (outReady && !outOk) misses.push(`Outpost below min (F≥${oReq.food}, E≥${oReq.energy}, P≥${oReq.population})`);
+                        this._finishGame(false, `Final countdown reached 00:00 with incomplete mission objectives: ${misses.join(' · ')}.`);
+                    }
+                }
                 return;
             }
             if (this.currentLevel && this.currentLevel.mode === 'expansion_outpost') {

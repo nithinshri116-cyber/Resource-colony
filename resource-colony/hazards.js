@@ -80,7 +80,7 @@
             this.dustParticles = this._createDustStreakPool(70);
 
             if (levelConfig && levelConfig.hasDynamicHazards) {
-                this._initDynamicHazards();
+                this._initDynamicHazards(levelConfig);
             }
         }
 
@@ -88,6 +88,13 @@
             const distHub = RC.Physics.dist(x, y, hubX, hubY);
             const distPlayerSpawn = RC.Physics.dist(x, y, hubX, hubY + 86);
             return distHub >= minHubDist && distPlayerSpawn >= 90;
+        }
+
+        _isSafeDualZonePoint(x, y, hubX, hubY, outpostX, outpostY, minBaseDist = 175) {
+            const distHub = RC.Physics.dist(x, y, hubX, hubY);
+            const distOutpost = RC.Physics.dist(x, y, outpostX, outpostY);
+            const distPlayerSpawn = RC.Physics.dist(x, y, hubX, hubY + 86);
+            return distHub >= minBaseDist && distOutpost >= minBaseDist && distPlayerSpawn >= 90;
         }
 
         isZoneInterruptedAt(x, y) {
@@ -100,8 +107,108 @@
             return null;
         }
 
-        _initDynamicHazards() {
+        _initDynamicHazards(levelConfig) {
             const { WIDTH, HEIGHT } = RC.CONFIG.WORLD;
+
+            // Level 5 Dual-Zone Ultimate Survival: Hazards patrol central canyon & corridors clear of West Main (255,360) & East Outpost (1025,360)
+            if (levelConfig && levelConfig.mode === 'ultimate_survival') {
+                const leftHubX = 255;
+                const leftHubY = 360;
+                const outpostX = WIDTH - 255;
+                const outpostY = 360;
+
+                const rawMovingL5 = [
+                    {
+                        x: 540,
+                        y: 165,
+                        baseX: 540,
+                        baseY: 165,
+                        radius: 21,
+                        speed: 126,
+                        damage: 16,
+                        spin: 0,
+                        pulsePhase: 0,
+                        pattern: 'patrol',
+                        trail: [],
+                        activePathIdx: 0,
+                        waypointIdx: 1,
+                        paths: [
+                            [{ x: 540, y: 165 }, { x: 540, y: 360 }, { x: 540, y: 555 }],
+                            [{ x: 430, y: 215 }, { x: 575, y: 215 }, { x: 575, y: 505 }, { x: 430, y: 505 }]
+                        ]
+                    },
+                    {
+                        x: 740,
+                        y: 555,
+                        baseX: 740,
+                        baseY: 555,
+                        radius: 21,
+                        speed: 126,
+                        damage: 16,
+                        spin: 1.5,
+                        pulsePhase: 1.2,
+                        pattern: 'patrol',
+                        trail: [],
+                        activePathIdx: 0,
+                        waypointIdx: 1,
+                        paths: [
+                            [{ x: 740, y: 555 }, { x: 740, y: 360 }, { x: 740, y: 165 }],
+                            [{ x: 850, y: 505 }, { x: 705, y: 505 }, { x: 705, y: 215 }, { x: 850, y: 215 }]
+                        ]
+                    },
+                    {
+                        x: 465,
+                        y: 215,
+                        baseX: 465,
+                        baseY: 215,
+                        radius: 19,
+                        speed: 136,
+                        damage: 15,
+                        spin: 3.1,
+                        pulsePhase: 2.4,
+                        pattern: 'oscillate',
+                        oscPhase: 0,
+                        ampY: 18,
+                        freq: 2.3,
+                        trail: [],
+                        activePathIdx: 0,
+                        waypointIdx: 1,
+                        paths: [
+                            [{ x: 465, y: 215 }, { x: WIDTH - 465, y: 215 }],
+                            [{ x: 465, y: 505 }, { x: WIDTH - 465, y: 505 }]
+                        ]
+                    }
+                ];
+
+                this.movingHazards = rawMovingL5.filter((mh) => {
+                    if (!this._isSafeDualZonePoint(mh.x, mh.y, leftHubX, leftHubY, outpostX, outpostY, 175)) return false;
+                    return mh.paths.every((p) => p.every((pt) => this._isSafeDualZonePoint(pt.x, pt.y, leftHubX, leftHubY, outpostX, outpostY, 175)));
+                });
+
+                // Alternating North/South inter-zone transport corridor locks (at least 1 corridor always remains open!)
+                const rawRoutesL5 = [
+                    { id: 'corridor_north', pair: 0, x: 640, y: 215, w: 58, h: 98, state: 'open', timer: 0 },
+                    { id: 'corridor_south', pair: 1, x: 640, y: 505, w: 58, h: 98, state: 'open', timer: 0 }
+                ];
+                this.blockedRoutes = rawRoutesL5.filter((br) =>
+                    this._isSafeDualZonePoint(br.x, br.y, leftHubX, leftHubY, outpostX, outpostY, 175)
+                );
+
+                // Alternating zone disruptions across extraction pockets (never disrupts all zones at once)
+                this.zoneInterruptions = [
+                    { id: 'west_bio_nw', label: 'West Bio-Field', x: 150, y: 175, radius: 92, state: 'clear', timer: 0 },
+                    { id: 'east_cry_ne', label: 'East Crystal Field', x: WIDTH - 150, y: 175, radius: 92, state: 'clear', timer: 0 },
+                    { id: 'east_bio_se', label: 'East Hydro-Basin', x: WIDTH - 150, y: 545, radius: 92, state: 'clear', timer: 0 }
+                ];
+
+                this.pathShiftTimer = 12;
+                this.routeCycleTimer = 5.0;
+                this.routePairIndex = 0;
+                this.interruptCycleTimer = 11.0;
+                this.interruptZoneIndex = 0;
+                return;
+            }
+
             const hubX = WIDTH * 0.5;
             const hubY = HEIGHT * 0.49;
 
@@ -471,29 +578,29 @@
                 }
             }
 
-            if (this.levelConfig && this.levelConfig.noWaves) return;
-
-            // 1. Wave State Machine & Spawn Timers
-            if (this.waveState === 'prep') {
-                this.waveTimer -= dt;
-                if (this.waveTimer <= 0) {
-                    this._startNextWave(game);
-                }
-            } else if (this.waveState === 'active') {
-                if (this.spawnQueue.length > 0) {
-                    this.spawnTicker -= dt;
-                    if (this.spawnTicker <= 0) {
-                        const type = this.spawnQueue.shift();
-                        this._spawnEnemy(type, game);
-                        this.spawnTicker = Math.max(0.28, 0.78 - this.waveNumber * 0.04);
+            // 1. Wave State Machine & Spawn Timers (active only on wave-based levels)
+            if (!this.levelConfig || !this.levelConfig.noWaves) {
+                if (this.waveState === 'prep') {
+                    this.waveTimer -= dt;
+                    if (this.waveTimer <= 0) {
+                        this._startNextWave(game);
                     }
-                } else if (this.enemies.length === 0) {
-                    if (this.waveNumber >= this.maxWaves) {
-                        this.waveState = 'all_cleared';
-                    } else {
-                        this.waveState = 'prep';
-                        this.waveTimer = 26;
-                        game.ui.showToast(`✓ Wave ${this.waveNumber} Cleared! Fortify & harvest.`, 'success');
+                } else if (this.waveState === 'active') {
+                    if (this.spawnQueue.length > 0) {
+                        this.spawnTicker -= dt;
+                        if (this.spawnTicker <= 0) {
+                            const type = this.spawnQueue.shift();
+                            this._spawnEnemy(type, game);
+                            this.spawnTicker = Math.max(0.28, 0.78 - this.waveNumber * 0.04);
+                        }
+                    } else if (this.enemies.length === 0) {
+                        if (this.waveNumber >= this.maxWaves) {
+                            this.waveState = 'all_cleared';
+                        } else {
+                            this.waveState = 'prep';
+                            this.waveTimer = 26;
+                            game.ui.showToast(`✓ Wave ${this.waveNumber} Cleared! Fortify & harvest.`, 'success');
+                        }
                     }
                 }
             }

@@ -359,9 +359,11 @@
                 foodConsScale: cfg.foodConsScale ?? 1.0,
                 energyConsScale: cfg.energyConsScale ?? 1.0,
                 hubFoodProdScale: cfg.hubFoodProdScale ?? 1.0,
-                hubEnergyProdScale: cfg.hubEnergyProdScale ?? 1.0
+                hubEnergyProdScale: cfg.hubEnergyProdScale ?? 1.0,
+                storageCapScale: cfg.storageCapScale ?? 1.0
             };
 
+            const capScale = this.colonyConfig.storageCapScale;
             this.materials = {
                 ore: startingMaterials.ore || 0,
                 crystal: startingMaterials.crystal || 0,
@@ -371,7 +373,7 @@
             this.main = {
                 food: {
                     current: this.colonyConfig.initialFood,
-                    max: 120,
+                    max: Math.max(40, Math.round(120 * capScale)),
                     productionRate: 0,
                     consumptionRate: 0,
                     netRate: 0,
@@ -379,7 +381,7 @@
                 },
                 energy: {
                     current: this.colonyConfig.initialEnergy,
-                    max: 150,
+                    max: Math.max(50, Math.round(150 * capScale)),
                     productionRate: 0,
                     consumptionRate: 0,
                     netRate: 0,
@@ -453,7 +455,8 @@
             let energyProd = 0;
             let buildingEnergyCons = 0;
             let popMax = 0;
-            const isDualTerritory = !!(game && game.currentLevel && game.currentLevel.mode === 'expansion_outpost');
+            const isDualTerritory = !!(game && game.currentLevel &&
+                (game.currentLevel.mode === 'expansion_outpost' || game.currentLevel.mode === 'ultimate_survival'));
 
             for (const b of buildings) {
                 if (isDualTerritory && b.x > 640) continue; // East territory buildings supply Secondary Outpost
@@ -485,8 +488,9 @@
                 if (def.popCap) popMax += Math.round(def.popCap * (b.type === 'hub' ? (1 + (b.level - 1) * 0.5) : lvScale));
             }
 
-            food.max = Math.max(40, foodMax);
-            energy.max = Math.max(50, energyMax);
+            const capScale = this.colonyConfig.storageCapScale || 1.0;
+            food.max = Math.max(40, Math.round(foodMax * capScale));
+            energy.max = Math.max(50, Math.round(energyMax * capScale));
             population.max = Math.max(4, popMax);
 
             // 2. Population workforce multiplier (healthy extra colonists boost production/operations)
